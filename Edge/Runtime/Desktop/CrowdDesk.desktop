@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BrainDesk 六物体随机测试
+Exec=/home/rock/portable/brain9/desk_pose/start_crowd.sh
+Path=/home/rock/portable
+Icon=/home/rock/portable/brain9/desk/desk.png
+Terminal=false
+Categories=Science;Robotics;

@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EdgeHarness ｜ 资源与实时性</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#f1f5f6;color:#16354a;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1170px;margin:30px auto;padding:0 18px}header,section{background:white;border-radius:15px;padding:22px 26px;margin:15px 0;border:1px solid #dce6e8}
+header{background:#123544;color:#fff;padding:26px 30px}header p{color:#cfe1e5}small{color:#77e4c4;letter-spacing:2px}h1,h2,p{margin:6px 0}h1{font-size:clamp(24px,3vw,32px)}h2{font-size:19px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}td,th{border-bottom:1px solid #e2e9ec;padding:11px 8px}td:first-child,th:first-child{text-align:left}th{color:#435d6b;background:#f0f6f6}tr:hover{background:#f3faf9}
+.wrap{overflow:auto;margin:14px 0}.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+select{background:white;border:1px solid #afc4cc;border-radius:7px;font:inherit;padding:6px 12px;color:inherit}
+section p,footer{color:#506876;font-size:14px}footer{margin:18px 6px}svg{width:100%;min-width:660px;display:block}strong{color:#047666}a{color:inherit}
+@media(max-width:640px){main{padding:0 10px;margin-top:10px}section,header{padding:16px}}
+</style>
+<main><header><small>EDGEHARNESS &nbsp; / &nbsp; RESOURCE PROFILE</small>
+<h1>四模型并发时，资源用在哪里？</h1>
+<p>Jetson AGX Orin 64 GB · Unitree G1 · YOLOX-S · Qwen3.5-9B · Vosk 中文</p>
+<p id="total"></p></header>
+<section><div class="row"><h2>处理器负载与响应时间</h2><select id="stat" aria-label="汇总方式"><option value="avg">平均负载</option><option value="p95">P95 负载</option><option value="peak">采样峰值</option></select></div>
+<div class="wrap"><table><thead><tr><th>模式</th><th>进程 CPU<br>等效核数</th><th>系统 CPU<br>%</th><th>GPU 活跃<br>%</th><th>EMC<br>%</th><th>三路功率<br>W</th><th>运动 P99<br>ms</th><th>视觉 P99<br>ms</th><th>首 token<br>平均 ms</th><th>周期超时<br>次</th></tr></thead><tbody id="cpu"></tbody></table></div>
+<p>切换统计方式仅改变前五项资源读数。进程 CPU 1.00 表示平均占满一个逻辑核。GPU、EMC 与功率按整机统计。高利用率需要结合按时完成率和首 token 延迟判断。</p></section>
+<section><h2>共享内存的不同统计口径</h2>
+<div class="wrap"><table><thead><tr><th>模式</th><th>进程 RSS<br>峰值 GiB</th><th>进程 NvMap<br>峰值 GiB</th><th>整机 RAM<br>峰值 GiB</th><th>CUDA 可用<br>最低 GiB</th><th>系统可用<br>最低 GiB</th><th>Swap<br>峰值 MiB</th></tr></thead><tbody id="mem"></tbody></table></div>
+<p><strong>请勿将各列相加。</strong> NvMap 展示驱动归属于当前 PID 的分配记录。CUDA 可用量是设备视角的余量快照。各列峰值可能出现在不同时间。破折号表示没有可用读数。</p></section>
+<section><div class="row"><h2>按轮回放资源曲线</h2><div class="row"><select id="trial" aria-label="轮次"></select><select id="metric" aria-label="指标"></select></div></div>
+<div class="wrap" id="chart"></div><p id="hint"></p></section>
+<footer>推理窗口按单调时钟对齐，加载与预热单独统计。曲线横轴为本轮开始后的秒数，悬停查看采样值。短时采样可能遗漏瞬间峰值。资料见 <a href="https://docs.nvidia.com/cuda/cuda-for-tegra-appnote/index.html">CUDA for Tegra</a> 与 <a href="https://docs.nvidia.com/jetson/archives/r36.4.4/DeveloperGuide/AT/JetsonLinuxDevelopmentTools/TegrastatsUtility.html">tegrastats</a>。</footer></main>
+<script>
+const [stats,perf,plots]=/*DATA*/;
+const el=id=>document.getElementById(id),fmt=(x,s=1)=>x==null?'—':(x/s).toFixed(2),name=k=>k==='startup'?'加载与预热':k+' · '+perf[k].name;
+const modes=Object.keys(perf), keys=['process_cores','system_cpu_pct','gpu_pct','emc_pct','watts'];
+const fields={gpu_pct:'GPU 活跃率 %',process_cores:'进程 CPU 等效核数',system_cpu_pct:'系统 CPU %',hot_cpu_pct:'最忙 CPU 核 %',emc_pct:'EMC %',nvmap_mib:'进程 NvMap MiB',rss_mib:'进程 RSS MiB',ram_mb:'整机 RAM MiB',free_mib:'CUDA 可用 MiB',available_mib:'系统可用 MiB',tj_c:'结温 ℃',watts:'三路功率 W',gpu_mhz:'GPU 首个 GPC MHz',emc_mhz:'EMC MHz'};
+function row(label,cells){return '<tr><td>'+label+'</td>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>'}
+function render(){
+ el('cpu').innerHTML=modes.map(k=>{let p=perf[k];return row(name(k),keys.map(f=>fmt(stats[k][f][el('stat').value])).concat([fmt(p.g1_p99),fmt(p.yolox_p99),fmt(p.ttft),p.g1_miss+p.yolox_miss]))}).join('');
+ el('mem').innerHTML=[...modes,'startup'].map(k=>{let s=stats[k];return row(name(k),[s.rss_mib.peak,s.nvmap_mib.peak,s.ram_mb.peak,s.free_mib.low,s.available_mib.low].map(x=>fmt(x,1024)).concat([fmt(s.swap_mb.peak)]))}).join('');
+}
+function curve(){
+ const p=plots[+el('trial').value],k=el('metric').value,z=p.series[k]||[];
+ if(!z.length){el('chart').innerHTML='无采样数据';el('hint').textContent='';return}
+ let ys=z.map(v=>v[1]),low=Math.min(...ys),high=Math.max(...ys);
+ const top=k.endsWith('_pct')?100:Math.max(1,high*1.07);
+ let x=t=>90+895*t/p.seconds,y=v=>225-205*v/top;
+ let svg='<svg viewBox="0 0 1010 264" role="img" aria-label="'+fields[k]+'">';
+ for(let i=0;i<=4;i++){
+ let v=top*i/4;
+ svg+='<path stroke="#d9e4e9" d="M90 '+y(v)+'h895"/><text font-size="13" text-anchor="end" x="80" y="'+(y(v)+5)+'">'+fmt(v)+'</text>'}
+ for(let j=0;j<=6;j++)svg+='<text x="'+x(p.seconds*j/6)+'" y="251" text-anchor="middle" font-size="13">'+(p.seconds*j/6).toFixed(1)+'</text>';
+ svg+='<polyline points="'+z.map(([t,v])=>x(t)+','+y(v)).join(' ')+'" stroke="#007e75" stroke-width="2" fill="none"/>';
+ for(let [t,v] of z)svg+='<circle cx="'+x(t)+'" cy="'+y(v)+'" r="3" fill="#007e75"><title>'+t+' s · '+v+'</title></circle>';
+ el('chart').innerHTML=svg+'</svg>';
+ el('hint').textContent=fields[k]+'　最低 '+fmt(low)+'　最高 '+fmt(high)+'　共 '+z.length+' 个样本';
+}
+el('total').textContent=(plots.length-1)+' 轮推理 · '+Object.values(perf).reduce((a,p)=>a+p.g1_n+p.yolox_n+p.vosk_n+p.qwen_n,0)+' 次完成 · 离线回放';
+el('trial').innerHTML=plots.map((p,i)=>'<option value="'+i+'">'+(i?'第 '+p.trial+' 轮　':'')+name(p.mode)+'</option>').join('');
+el('trial').value='1';
+el('metric').innerHTML=Object.entries(fields).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
+el('stat').onchange=render;el('metric').onchange=el('trial').onchange=curve;render();curve();
+</script></html>

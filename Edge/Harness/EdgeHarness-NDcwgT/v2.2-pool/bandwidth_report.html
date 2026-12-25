@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness · 并发读取对照</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f8;color:#19324a;margin:0;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10304c;color:#fff;padding:28px 0}header div,main{width:min(1120px,94vw);margin:auto}header strong{color:#7ee2d0;letter-spacing:1.5px;font-size:13px}h1{font-size:30px;margin:8px 0}header span{color:#ccdbeb}main{padding:18px 0}button{font:inherit;border:none;border-radius:8px;cursor:pointer;padding:8px 13px;margin-right:7px;background:#e3eaf0;color:#1c4364}button.on{background:#006c64;color:white}
+section{border-radius:14px;border:1px solid #dee5eb;padding:18px 22px;background:white;margin:14px 0}h2{font-size:18px;margin:0 0 12px}p{font-size:14px;color:#48637b;margin:9px 0 0}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.cards section{margin-bottom:0;padding:15px}b{display:block;color:#065d57;font-size:26px}small{color:#526b80}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}td,th{padding:8px;border-bottom:1px solid #e8edf1}th{background:#f3f6f9;font-weight:500;color:#425d76}td:first-child,th:first-child{text-align:left}tr:last-child td{border-bottom:none}.high td{background:#edf8f5}.scroll{overflow:auto}details summary{cursor:pointer}summary{font-weight:600}details .scroll{margin-top:10px}
+@media(max-width:820px){.cards{grid-template-columns:repeat(2,1fr);gap:6px}button{margin-bottom:5px}b{font-size:21px}section{padding:15px}h1{font-size:24px}}@media print{section{break-inside:avoid}main{width:100%}th,td{font-size:11px;padding:4px}}
+</style></head><body>
+<header><div><strong>EDGEHARNESS　/　JETSON AGX ORIN</strong><h1>共享内存与并发视觉读取</h1><span id="scope"></span></div></header>
+<main>
+<nav id="nav"></nav>
+<div class="cards" id="cards"></div>
+<section><h2>读取效率和新鲜度</h2><div class="scroll" id="throughput"></div>
+<p>每 33 ms 发起一批相同模型、相同输入的读取。D 为每个请求独立执行 YOLOX，E 在同一个模型实例中按帧号共享一次计算。新帧率按完成检测的不同帧数除以实际运行时间计算。批次时延从计划发起到全部结果就绪，帧龄从渲染开始计到结果就绪。</p></section>
+<section><h2>Orin 共享内存与计算负载</h2><div class="scroll" id="hardware"></div><p id="copies"></p><p>EMC 是 tegrastats 采样的整机内存控制器利用率和频率。设备会动态调频，百分比不能直接换算为 GB/s，也无法拆分 CPU 和 GPU 各自的物理流量。CPU 和 GPU 使用率为各次搬运的均值。</p></section>
+<section><h2>同机运行的任务</h2><div class="scroll" id="tasks"></div><p>模拟双臂搬运同时执行 YOLOX-S、千问 3.5 9B、Vosk 与物理预演。千问执行状态监测，动作轨迹固定，预演结果不写回控制器。控制间隔为连续仿真步之间的墙钟时间。低摩擦和外力下的动作误差仍需单独优化。</p></section>
+<section id="cuda"><h2>独立帧的 CUDA 预处理吞吐</h2><div class="scroll" id="micro"></div>
+<p>48 张不同的 800 × 540 RGB 图像轮转读取，各 CUDA 流独占输出，核对全部 58,982,400 个浮点数。每轮处理 480 帧，预热后交替顺序测量 10 对，表内为中位数。有效吞吐以每帧 640 × 640 × 3 个通道的逻辑读取和 FP32 写入共 6.144 MB 除以耗时计算，包含缓存和并发带来的影响。该指标仅适用于图像预处理。</p></section>
+<section><details><summary>展开逐场景数据</summary><div class="scroll" id="runs"></div></details>
+<p id="method"></p><p>此对照的消费者是同时读取同一检测结果的逻辑请求。不同相机、不同模型和不同预处理参数不能合并。三路共享前的独立推理在同一 TensorRT 上下文排队。三路独立相机未经端到端测试。</p></section>
+</main><script>
+const [data,micro,rows]=/*DATA*/;
+const $=id=>document.getElementById(id), f=(v,n=2)=>Number(v).toFixed(n);
+const change=(old,v)=>((v>old)?"+":"")+f(100*(v/old-1),1)+"%";
+function table(id,headers,values){$(id).innerHTML='<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+values.map(row=>'<tr class="'+(row[0]=='E'?'high':'')+'">'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+$("scope").textContent="Marvin 021 Pro　/　"+rows.length+" 次搬运　/　"+rows.reduce((s,r)=>s+r.requests,0).toLocaleString()+" 次逻辑读取　/　MuJoCo 仿真";
+function draw(index){
+ const [d,e]=data.slice(index,index+2),pair=[d,e];
+ $("nav").innerHTML=data.map((x,i)=>i%2?'':'<button class="'+(index==i?'on':'')+'" onclick="draw('+i+')">'+x.readers+' 路读取　'+(x.warp_pair?'完整 E 版':'早期 E 版')+'</button>').join("");
+ $("cards").innerHTML=[["全部结果就绪 P99","batch_p99_ms"," ms"],["不同帧吞吐","unique_fps"," 帧/s"],["控制间隔 P99","ctrl_p99_ms"," ms"],["EMC 平均利用率","emc_pct","%"]].map(([t,k,u])=>'<section>'+t+'<b>'+f(e[k])+u+'</b><small>D 为 '+f(d[k])+u+'　'+(k=="emc_pct"?f(e[k]-d[k])+" 个百分点":change(d[k],e[k]))+'</small></section>').join('');
+ table("throughput",["方案","逻辑请求","实际推理","不同帧/s","批次 P99 ms","帧龄 P99 ms","超 33 ms / 总批","跳过周期"],pair.map(x=>[x.mode,x.requests,x.executions,x.unique_fps,x.batch_p99_ms,x.age_p99_ms,x.late33+' / '+x.batches,x.skips]));
+ table("hardware",["方案","EMC 均值","EMC P99","EMC 均频 MHz","采样数","CPU 均值","GPU 均值","RAM 峰值 MB"],pair.map(x=>[x.mode,f(x.emc_pct)+'%',x.emc_p99_pct+'%',f(x.emc_mhz,0),x.emc_n,f(x.cpu_pct)+'%',f(x.gpu_pct)+'%',x.ram_peak_mb]));
+ $("copies").textContent="E 有 "+e.direct+" 帧由 MuJoCo 直接写入共享槽。按 D 原先每帧两次 1.296 MB 的完整复制，E 每秒省去约 "+f(e.direct/e.wall_s*2.592,1)+" MB 的逻辑复制载荷，未包含渲染器内部翻转、显示转换和模型内部读写。";
+ table("tasks",["方案","相机到发布 P99 ms","控制 P99 ms","千问首 token 均值 ms","预演均值 ms","预演超时","搬运通过"],pair.map(x=>[x.mode,x.camera_p99_ms,x.ctrl_p99_ms,f(x.q_first_ms,1),f(x.pred_ms,1),x.pred_late,x.ok+' / '+x.runs]));
+ $("cuda").hidden=!micro.length;
+ table("micro",["CUDA 流数","原实现 GB/s","合并读取 GB/s","变化"],micro.map(([n,a,b])=>[n,a,b,change(a,b)]));
+ const r=rows.filter(x=>x.readers==d.readers&&x.warp_pair==d.warp_pair);
+ table("runs",["批次","场景","方案","帧龄 P99 ms","控制 P99 ms","EMC 均值","GPU 均值","动作"],r.map(x=>[x.batch,["往返换向","低摩擦横移","二次变向"][x.scene],x.mode,x.age_p99_ms,x.ctrl_p99_ms,f(x.emc_pct)+'%',f(x.gpu_pct)+'%',x.ok?'通过':'未通过']));
+ $("method").textContent="本页每种策略 "+d.runs+" 次搬运。"+(d.warp_pair?"完整 E 版包含共享帧直写、单次扫描反馈、同帧推理复用和 CUDA 合并读取。":"早期 E 版未采用 CUDA 合并读取，正序和倒序各跑一次。")+"各页独立测试，不宜跨页归因。";
+}
+draw(0);
+</script></body></html>

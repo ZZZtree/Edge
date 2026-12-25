@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EdgeHarness · Marvin 指令实验
+Comment=输入指令执行捡取、搬运、拉抽屉和开冰箱
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/rc365/launch366.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

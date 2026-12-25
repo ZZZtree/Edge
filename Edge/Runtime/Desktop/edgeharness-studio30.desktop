@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EdgeHarness 3.0 · 具身智能实验平台
+Comment=Marvin 仿真、手动操作、千问视觉判决、厨房整理
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/qt30/launch.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

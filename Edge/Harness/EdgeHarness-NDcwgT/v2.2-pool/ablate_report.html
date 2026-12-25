@@ -1,0 +1,79 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness · 资源竞争消融实验</title>
+<style>
+*{box-sizing:border-box}body{background:#eff4f5;color:#173044;margin:0;font:15px/1.65 "Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#0c2b40;color:white;padding:30px 0 27px}main,.wrap{width:min(1120px,95vw);margin:auto}
+header span{color:#8ce4ca;letter-spacing:1.5px;font-size:13px;font-weight:bold}header strong{float:right;color:#c5dbe6;font-size:13px;font-weight:500}h1{font-size:clamp(22px,3vw,33px);margin:9px 0}header p{color:#cfdee5}
+main{padding:5px 0 25px}article,section{background:white;border-radius:14px;padding:19px 23px;border:1px solid #d8e4e7;margin:14px 0}
+h2{font-size:19px;display:inline;margin:0}h2 em{font:600 14px system-ui;color:#08766c;margin-right:10px}p{font-size:14px;color:#49637a;margin:8px 0}small{color:#516e80;font-size:13px}
+nav{margin-top:16px;display:flex;gap:12px;flex-wrap:wrap}a{color:#075d69;text-decoration:none}button{background:#e6eff2;color:#16405a;border:0;border-radius:7px;padding:6px 13px;cursor:pointer;font:inherit;font-size:14px}
+button.on{color:#fff;background:#006a60}.buttons{float:right;display:flex;gap:6px}
+#kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}section{padding:14px 17px;margin-bottom:0}section strong{font-size:24px;color:#00665b;display:block;font-weight:650;margin:3px 0}
+.scroll{overflow:auto;margin:12px 0}table{border-collapse:collapse;text-align:right;width:100%;font-size:14px;white-space:nowrap}td,th{padding:8px 10px;border-bottom:1px solid #e0e9ea}th{background:#f0f5f7;color:#365771;font-weight:500;font-size:13px}th:first-child,td:first-child{text-align:left;font-weight:600}tr:last-child td{border-bottom:0}.good{color:#00705f}.err{color:#ac4216}svg{display:block;min-width:670px;width:100%}svg text{fill:#517184;font-size:12px}.note{border-left:3px solid #168778;background:#f0f8f7;padding:8px 13px;margin-top:11px;font-size:14px}.legend{display:flex;gap:14px;flex-wrap:wrap;margin-left:3%}.legend b{font-size:13px}summary{cursor:pointer;color:#14617a}details{margin-top:12px}
+@media(max-width:850px){#kpi{grid-template-columns:repeat(2,1fr)}.buttons{float:none;margin-bottom:9px}header strong{display:none}article{padding:15px}section strong{font-size:20px}}@media print{article{break-inside:avoid}body{background:#fff}section,article{padding:8px}header{background:#fff;color:#123}th,td{padding:4px;font-size:11px}nav{display:none}}
+</style></head><body>
+<header><div class="wrap"><strong>Jetson AGX Orin　 /　 单机实测</strong><span>EDGEHARNESS　 /　 RUNTIME</span><h1>资源竞争下，哪一项优化保护了前台任务？</h1><p>32 轮千问与视觉并发　·　32 轮 MuJoCo 线程调度　·　4,320 次内存操作　·　36 轮 GPU 竞争</p></div></header>
+<main><nav><a href="#pf">01　Prefill</a><a href="#cpu">02　线程池</a><a href="#mem">03　内存复用</a><a href="#gpu">04　GPU 准入</a><a href="#act">05　动作一致性</a></nav>
+<div id="kpi"></div>
+<article id="pf"><div class="buttons"><button id="cold" onclick="prefill(0)">仅模型并发</button><button id="stress" onclick="prefill(1)">叠加 GPU 复制</button></div>
+<h2><em>01</em>千问 Prefill 和视觉响应</h2>
+<p>每组 4 轮，千问 3.5 9B 处理相同的 512 token 输入，固定生成 64 token。前缀复用关闭。每轮提交 150 次 YOLOX-S 请求，周期 33 ms。相同的前台让行逻辑在每个分块边界检查一次。</p>
+<div class="scroll" id="lm"></div>
+<div class="legend" id="legend"></div><div class="scroll" id="chart"></div>
+<p id="pfex"></p><div class="note" id="pfmsg"></div>
+<details><summary>查看分块次数、缓存策略和测量方法</summary><div id="blockcounts" class="scroll"></div>
+<p>每轮在第 150 ms 发起千问请求。附加压力为每 5 ms 提交一份 32 MiB 设备内复制，共 990 份。图中每个时间位置取 4 轮时延中位数，P99 从 600 次原始请求合并计算。视觉排队包含从计划时刻到实际启动的等待。千问固定生成长度包括终止标记之后的计算，用来匹配工作量。</p></details></article>
+<article id="cpu"><h2><em>02</em>线程数与前台预留</h2>
+<p>每组 8 轮。每 100 ms 同时发起 16 条独立的 MuJoCo 预演，每条计算 32 个物理步。前台每 10 ms 运行 5 个物理步，开始时刻比后台首批晚 2 ms。所有组从同一 Marvin 状态重放，检查每个任务的物理结果。</p>
+<div class="scroll" id="thread"></div><div class="note" id="cpumsg"></div>
+<p>专用线程组有 16 个后台执行通道和 1 个前台通道。池化组采用最早截止时间优先。预留 1 代表后台不能用完工作线程。后台的软截止时间为 200 ms，跨周期表示超过 100 ms 后下一批已到达。CPU 秒为每轮进程内所有线程的累计平均值。</p></article>
+<article id="mem"><div class="buttons"><button id="one" onclick="memory(1)">单线程</button><button id="four" onclick="memory(4)">四线程</button></div><h2><em>03</em>相同数据传输下的分配与复用</h2>
+<p>每个线程完成 24 次往返传输，临时区大小依次为 1、4、8 MiB，重复 8 次。每个配置重复 6 轮。普通主机内存与锁页内存走设备到主机再返回，CUDA 设备内存走设备内复制。请在同一类内存中对照。</p><div class="scroll" id="alloc"></div><div class="note" id="memmsg"></div>
+<p>申请与归还只计分配器时间。单次总时延还包含复制与同步。整批时间包括并发屏障，另列加上建池的结果，不计池析构。预分配会常驻占用每工作线程约 8 MiB 的空间。</p></article>
+<article id="gpu"><h2><em>04</em>显存预算、GPU 并发许可与复制让行</h2>
+<p>每种配置 6 轮，每轮 36 次 YOLOX-S 推理、48 次后台任务。每 198 ms 同时发起 8 份后台任务，每份持有 32 MiB 临时区，连续执行 32 次 16 MiB 的 CUDA 复制。后台工作总量一致。</p><div id="device" class="scroll"></div><div class="note" id="gpumsg"></div>
+<p>单独限制 GPU 许可时保留一个视觉许可，后台最多用两个。单独限制临时区时给后台 64 MiB。池化后仍用相同限额。分段同步每复制 64 MiB 等待本流完成。主动让行另检查前台是否就绪，单次最多等待 8 ms。峰值只计本测试后台 CUDA 临时缓冲区，未计模型权重、上下文与其他进程。</p>
+<p>这里的设备池是将现有 Arena 接到 CUDA 临时区的实验实现。没有替换 TensorRT、llama.cpp 内部的显存分配器。临时区上限与并发许可只管参与 Harness 调度的工作。</p></article>
+<article id="act"><h2><em>05</em>时延和输出一致性分开验收</h2>
+<p id="agreement"></p><div id="scores" class="scroll"></div>
+<details><summary>展开 12 条指令和标准答案</summary><div id="actions" class="scroll"></div></details>
+<p>开放生成只使用一条固定提示词。单独的六选一测试使用不同的中文指令，读取下一 token 在 A 至 F 中分数最高的选项。结果不下发给机器人。动作类别一致无法证明轨迹、力度或任务成功率一致。</p></article>
+<article><h2>读数边界</h2><p>所有 P99 均为同一组内逐请求观测值的第 99 百分位。独立重复次数由各表说明，周期请求数不能当作独立实验次数。时延包含排队，硬件动态调频。EMC、GPU 来自对齐运行时间窗口的 tegrastats 采样，表示整机平均利用率。控制目标为合成的物理计算截止时间，测试没有连接真机，未对真实抓取成功率作推断。</p></article></main>
+<script>
+const {lm,cpu,mem,gpu,actions}=/*DATA*/;
+const $=id=>document.getElementById(id), f=(v,p=2)=>Number(v).toFixed(p), count=r=>'<span class="'+(r.late?'err':'good')+'">'+r.late+' / '+r.n+'</span>', pct=(a,b)=>((b>a)?'+':'')+f(100*(b/a-1),1)+'%';
+const names={'512':'整段 512','32':'固定 32','64':'固定 64','-1':'自适应 32 / 64'};
+function table(id,h,a){$(id).innerHTML='<table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+a.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function card(t,x,y,u){return '<section>'+t+'<strong>'+f(y)+' '+u+'</strong><small>基线 '+f(x)+'　'+pct(x,y)+'</small></section>'}
+const c=cpu,g=gpu,m=mem.filter(x=>x.threads==4&&x.kind=='device');
+$("kpi").innerHTML=card('复制压力下视觉 P99 · 固定 64',lm[4].p99,lm[6].p99,'ms')+card('四线程预留前台 · 物理 P99',c[1].p99,c[2].p99,'ms')+card('设备池 · 四线程单次 P99',m[0].total,m[1].total,'ms')+card('GPU 限额与让行 · 视觉 P99',g[0].p99,g[5].p99,'ms');
+function prefill(p){
+ $('cold').className=p?'':'on';$('stress').className=p?'on':'';
+ const rows=lm.filter(r=>r.pressure==p), [a,b,d,e]=rows;
+ table("lm",["Prefill","视觉 P99 ms","排队 P99 ms","超 33 ms","首 token 均值 ms","生成完成均值 ms","EMC","GPU"],rows.map(r=>[names[r.block],f(r.p99),f(r.queue),count(r),f(r.ttft,1),f(r.done,1),f(r.emc,1)+'%',f(r.gpu,1)+'%']));
+ table("blockcounts",["策略","32 token 块","64 token 块","最大视觉时延 ms","EMC 均频 MHz"],rows.map(r=>[names[r.block],r.small,r.large,r.worst,f(r.mhz,0)]));
+ const palette=['#c14e1c','#7753af','#00816e','#2974b2'],cap=Math.ceil(Math.max(...rows.flatMap(r=>r.trace))/100)*100,xx=i=>54+i*6.43,yy=v=>187-165*v/cap;
+ $('legend').innerHTML=rows.map((r,i)=>'<b style="color:'+palette[i]+'">━ '+names[r.block]+'</b>').join('')+'<small>虚线为 33 ms 截止时间</small>';
+ let s='<svg viewBox="0 0 1040 220" role="img" aria-label="150 个视觉周期的响应时延中位数">';
+ for(let v of [0,33,cap/2,cap])s+='<path d="M54 '+yy(v)+'h960" stroke="'+(v==33?'#cd8310':'#dae5eb')+'" stroke-dasharray="4 3"/><text x="44" text-anchor="end" y="'+(yy(v)+4)+'">'+v+'</text>';
+ for(let i=0;i<150;i+=15)s+='<text x="'+xx(i)+'" y="210">'+f(i*.033,1)+' s</text>';
+ rows.forEach((r,i)=>{s+='<polyline fill="none" opacity=".87" stroke-width="1.7" stroke="'+palette[i]+'" points="'+r.trace.map((v,j)=>xx(j)+','+yy(v)).join(' ')+'"/>'});
+ $('chart').innerHTML=s+'</svg>';
+ $('pfex').textContent='纵轴为视觉时延（毫秒），横轴为任务计划发起时间。'+(e.small==0?'这组自适应策略全部使用了 64 token 块，没有触发切换。':'自适应策略实际使用了 '+e.small+' 个 32 token 块。');
+ $('pfmsg').textContent='固定 64 相对整段的视觉 P99 变化为 '+pct(a.p99,d.p99)+'，千问平均首 token 变化为 '+pct(a.ttft,d.ttft)+'。固定 32 比固定 64 多等 '+f(b.ttft-d.ttft,1)+' ms 才得到首 token。';
+}
+table('thread',['配置','前台 P99 ms','排队 P99 ms','超 10 ms','后台 P99 ms','后台跨周期','超 200 ms','CPU 秒/轮'],cpu.map((r,i)=>[['独立线程','4 线程','4 线程预留 1','8 线程预留 1'][i],f(r.p99),f(r.queue),count(r),f(r.bg.p99),r.spill,count(r.bg),f(r.cpu_s)]));
+$('cpumsg').textContent='同样 4 个工作线程，预留前台使超时从 '+c[1].late+' 次变为 '+c[2].late+' 次，后台跨周期从 '+c[1].spill+' 次变为 '+c[2].spill+' 次。8 线程预留方案的后台跨周期为 '+c[3].spill+' 次。';
+function memory(n){
+ $('one').className=n==1?'on':'';$('four').className=n==4?'on':'';
+ let rows=mem.filter(x=>x.threads==n);
+ table('alloc',['分配方式','操作数','申请与归还 P99 μs','单次总 P99 ms','建池均值 ms','整批均值 ms','含建池 ms'],rows.map(r=>[({heap:'普通内存',pinned:'锁页内存',device:'CUDA 设备内存'})[r.kind]+(r.pooled?' · 池化':' · 逐次'),r.operations,f(r.alloc_us),f(r.total),f(r.setup,3),f(r.wall),f(r.batch)]));
+ $('memmsg').textContent='含建池时间的整批变化为普通内存 '+pct(rows[0].batch,rows[1].batch)+'，锁页内存 '+pct(rows[2].batch,rows[3].batch)+'，设备内存 '+pct(rows[4].batch,rows[5].batch)+'。';
+}
+table('device',['配置','后台峰值 MiB','视觉 P99 ms','超 33 ms','后台 P99 ms','超 198 ms','主动让行'],g.map((r,i)=>[['宽松准入','只限制 GPU 许可','只限制临时区','限额 + 设备池','设备池 + 分段同步','分段同步 + 主动让行'][i],r.peak,f(r.p99),count(r),f(r.bg.p99),count(r.bg),r.yields]));
+$('gpumsg').textContent='临时区限额相同，复用设备池后视觉 P99 从 '+f(g[2].p99)+' 变为 '+f(g[3].p99)+' ms。只分段同步时为 '+f(g[4].p99)+' ms，加入前台让行后为 '+f(g[5].p99)+' ms。';
+let codes=['512','32','64'],dict={A:'双手张开',B:'左手握拳',C:'右手握拳',D:'双手抬升',E:'放下物体',F:'停止'};
+$('agreement').textContent='开放生成中，32 和 64 token 分块与整段基线的共同前缀最短分别为 '+lm[1].common+' 和 '+lm[2].common+' 个 token。下表对照开放生成与单独的固定选项任务。';
+table('scores',['策略','开放生成与整段完全相同','六选一答对','六选一与整段相同'],codes.map(x=>[names[x],lm.filter(r=>r.block==x).reduce((a,r)=>a+r.equal,0)+' / 8',actions.filter(r=>r.choices[x]==r.key).length+' / 12',actions.filter(r=>r.choices[x]==r.choices['512']).length+' / 12']));
+table('actions',['指令','标准答案','512','32','64'],actions.map(r=>[r.prompt,dict[r.key],...codes.map(x=>'<span class="'+(r.choices[x]==r.key?'good':'err')+'">'+dict[r.choices[x]]+'</span>')]));
+prefill(1);memory(4);
+</script></body></html>

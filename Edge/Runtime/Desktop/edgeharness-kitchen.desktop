@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=EdgeHarness · 厨房台面整理
+Comment=Marvin 双手与仿真滑台，三盒食品换位与多模型调度对照
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/pantry.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

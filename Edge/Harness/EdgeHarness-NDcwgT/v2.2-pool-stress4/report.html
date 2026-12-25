@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness 2.2 · 资源池对照</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.65 "Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:#f2f5f7;color:#193451;margin:0 auto;max-width:1160px;padding:30px 4%}section{background:#fff;padding:22px 26px;border-radius:16px;margin:18px 0;overflow:auto}h1,h2{margin:4px 0 10px;line-height:1.4}h1{font-size:31px}h2{font-size:20px}small,p{color:#526a80}small{font-size:13px}header{font-weight:700;color:#037d71;letter-spacing:1px}button{font:inherit;cursor:pointer;border:1px solid #a6b9cc;border-radius:9px;background:white;color:inherit;padding:6px 12px;margin:3px 6px 3px 0}button[aria-pressed=true]{background:#143a5d;color:white;border-color:#143a5d}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{padding:8px 10px;border-bottom:1px solid #e3eaf0}td:first-child,th:first-child{text-align:left}th{color:#58718b;font-size:13px}td:first-child{font-weight:700}svg{width:100%;min-width:640px;margin-top:10px}#cmd{font-size:18px;font-weight:600;color:#133b58}#intro{max-width:940px}strong{color:#087465}footer{padding-bottom:35px}p{margin:10px 0} @media(max-width:700px){section{padding:14px}body{padding:16px}h1{font-size:24px}}
+</style>
+<header>EDGEHARNESS　/　RESOURCE POOL 2.2　　JETSON ORIN</header>
+<h1>资源池能让机器人更快拿到视觉结果吗？</h1>
+<p id="intro">第三人称 RGB 定位红块，双臂在线求解关节目标。夹持进入保持阶段 0.2 秒后，仿真改变接触摩擦。控制器从图像估计下滑并向上修正。每个场景固定一条千问指令，三种策略轮换顺序，各跑一次。</p>
+<section><h2>三场景合并结果</h2><div id="pooled"></div><p id="delta"></p>
+<small>A 复用原版 Harness 2.1 的独立线程和 32 token 分块。B 改用共享工作线程、GPU 并发名额和内存预算。C 再加入三帧共享缓冲、高优先级 CUDA 流、融合图像预处理及 32 / 64 token 自适应分块。三组第二次语言请求都复用 416 个前缀 token。</small></section>
+<section><h2>资源使用与调度记录</h2><div id="pools"></div><small>申请与归还只统计新中间层，每次推理申请一份资源。图像发布计时含输入准备、写入和帧号发布，不含仿真渲染。共享帧池仍有一次写入复制。B 和 C 为三个 CPU 工作线程、两个 GPU 并发名额、192 MiB 临时内存预算。GPU 名额不能保证物理算力份额。</small></section><section><h2>单场景回放</h2><div id="choose"></div>
+<p id="cmd"></p><div id="detail"></div>
+<p>视觉请求延迟随时间的变化　<small>横轴为秒。浅色带表示千问从计划发起到首个 token 的延迟（含排队），虚线为 33 ms。</small></p>
+<div id="plot"></div>
+<div id="table"></div>
+<small>保持全程要求双手接触，高度最大误差 ≤ 15 mm。松手后物块需脱离双手，水平偏移 &lt; 25 mm，高度偏差 &lt; 5 mm。</small>
+</section>
+<section><h2>推理代价与整机资源</h2><div id="util"></div>
+<p>每种策略 6 次监测请求。首次和第二次分别取每场景对应请求的均值。各组第二次均命中 416 个前缀 token。CPU 和 GPU 为整机各轮均值的平均数，统一内存取整机峰值。系统中存在其他常驻服务。</p></section>
+<footer><b>如何解读</b><p>千问先从用户指令提取目标高度和保持时长。运动中另一个千问实例读取状态摘要与 YOLOX-S 类别进行并发推理，输出不改写轨迹。Vosk 处理固定录音。图像纠偏使用红色分割和固定相机标定，与 YOLOX 负载分开。</p><p>视觉 P99 统计已完成请求的计划时间到完成时间，允许复用图像。控制 P99 统计两次仿真控制更新之间的实际间隔，Qt 可能连续补步。合并数据按原始记录计算百分位。额外保留了之前运行的仿真与模型服务，未隔离整机。各条件只有一次测试，无法据此判断真机控制周期或对未知物体的泛化能力。</p></footer>
+<script>
+const [plans,all,m]=/*DATA*/;
+const keys=['r','i','o'],names=['A  旧版','B  初版','C  优化'],colors=['#b7552a','#1766aa','#027966'];
+const el=id=>document.getElementById(id);
+function table(id,heads,rows){
+let t=document.createElement('table');[heads,...rows].forEach((r,i)=>{let tr=t.insertRow();r.forEach((s,j)=>{let cell=document.createElement(i?'td':'th');cell.textContent=s;if(i&&!j)cell.style.color=colors[i-1];tr.append(cell)})});el(id).replaceChildren(t)}
+table('pooled',['策略','通过','视觉 P99','超 33 ms / 完成','跳过周期','控制 P99','平均首 token'],keys.map((k,i)=>{let t=m[k];return[names[i],t.passed+'/3',t.p99+' ms',t.late+' / '+t.n,t.skipped,t.control+' ms',t.ttft+' ms']}))
+function change(v,b){return (v<=b?'下降 ':'上升 ')+Math.abs(100*(v/b-1)).toFixed(1)+'%'}
+el('delta').textContent='C 相比 A，视觉 P99 '+change(m.o.p99,m.r.p99)+'，相邻仿真控制更新间隔 P99 '+change(m.o.control,m.r.control)+'。A 与 B 单独比较池化开销。'
+table('pools',['策略','申请 / 归还','等待过的任务','图像发布 P99','不同帧号','32 / 64 块数','平均语言总时延'],keys.map((k,i)=>{let t=m[k];return[names[i],i?t.leases+' / '+t.releases:'—',i?t.waited:'—',t.publish+' ms',t.different,t.chunks32+' / '+t.chunks64,t.llm+' ms']}))
+table('util',['策略','首次首 token','第二次首 token','CPU','GPU','内存峰值','控制最长间隔'],keys.map((k,i)=>{let t=m[k];return[names[i],t.first+' ms',t.second+' ms',t.cpu+'%',t.gpu+'%',t.mb+' MB',t.worst_ctrl+' ms']}))
+function show(scene){
+Array.from(el('choose').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===scene));
+const rows=keys.map(k=>all[scene+'-'+k]);let d=rows[0];
+el('cmd').textContent=plans[scene][1];el('detail').textContent='千问输出 '+d.target_mm+' mm / '+d.hold_ms+' ms　　初始横向偏移 '+d.initial_y_mm+' mm　　视觉估计 '+d.observed_y_mm+' mm　　摩擦 1 → '+d.friction;
+let svg='<svg viewBox="0 0 960 325" role="img" aria-label="三种策略的视觉延迟时间序列">';
+const duration=Math.max(12000,...rows.map(t=>t.frames.at(-1)[0])),x=v=>85+850*v/duration,peak=Math.max(120,...rows.flatMap(t=>t.frames.map(p=>p[1]))),y=v=>74*v/peak;
+rows.forEach((t,i)=>{let base=92+100*i;
+svg+='<text x="0" y="'+(base-33)+'" font-size="14" fill="'+colors[i]+'">'+names[i]+'</text>';
+for(let [at,tt] of t.prefills)svg+='<rect x="'+x(at)+'" y="'+(base-80)+'" width="'+(x(tt)-85)+'" height="80" fill="#e9eef5"/>';
+for(let v of [0,33])svg+='<path d="M85 '+(base-y(v))+'h850" stroke="#93aaba" stroke-dasharray="'+(v?'5 3':'0')+'"/>';
+svg+='<polyline fill="none" stroke-width="1.6" stroke="'+colors[i]+'" points="'+t.frames.map(([a,b])=>x(a)+','+(base-y(b))).join(' ')+'"/>';
+});
+for(let j=0;j<=12;j+=2)svg+='<text text-anchor="middle" x="'+x(j*1000)+'" y="316" fill="#61768b" font-size="13">'+j+' s</text>';
+el('plot').innerHTML=svg+'</svg>';
+table('table',['策略','视觉 P99','保持最大误差','抬升修正','落点偏移','最大法向力','结果'],rows.map((t,i)=>[names[i],t.V.p99_ms+' ms',t.hold_max_error_mm+' mm',t.trim_mm+' mm',t.release_offset_mm+' mm',t.hold_force_peak_N+' N',t.success?'通过':'未通过']))
+}
+plans.forEach(([id])=>{let b=document.createElement('button');b.textContent=['居中 · 常规摩擦','偏左 · 摩擦降至 0.65','偏右 · 摩擦降至 0.45'][id];b.onclick=()=>show(id);el('choose').append(b)});show(1)
+</script></html>

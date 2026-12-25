@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=EdgeHarness 2.2 · Marvin 搬运压力测试
+Comment=Marvin 021Pro 双臂横移与五组调度对照
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/stress.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;
+StartupWMClass=MarvinStress22

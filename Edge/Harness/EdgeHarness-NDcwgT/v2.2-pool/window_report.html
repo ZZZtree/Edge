@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness · 预测窗口实验</title>
+<style>body{margin:0;color:#163248;background:#eff4f5;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header{background:#112e44;color:white;padding:23px 5%}main,header div{max-width:1130px;margin:auto}header b{color:#7ce2d2;letter-spacing:2px;font-size:13px}main{width:94%;padding:15px 0}h1{margin:4px 0;font-size:clamp(22px,3vw,31px)}h2{font-size:19px;margin:0 0 9px}section,article{padding:17px 20px;background:white;border-radius:12px;border:1px solid #d5e3e9;margin:12px 0}article{margin:0}strong{display:block;color:#00786c;font-size:26px}p,small{color:#4d677c;font-size:14px;margin:7px 0}button,select{padding:7px 14px;background:#e1ebef;font:inherit;color:#153953;border:0;border-radius:6px;cursor:pointer}button.on{background:#00786c;color:white}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px;margin-top:12px}.scroll{overflow:auto}svg{width:100%;min-width:810px}table{white-space:nowrap;border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:right;padding:7px 8px;border-bottom:1px solid #dfe9ef}td:first-child,th:first-child{text-align:left;font-weight:bold}th{background:#f1f6f8}tr:last-child td{background:#e6f6f2}select{float:right}</style>
+<header><div><b>EDGEHARNESS　·　ORIN　/　QWEN3.5-9B × YOLOX-S</b><h1>下一帧到来之前，能算多少个 token？</h1>同一张仿真画面　·　每轮 60 帧　·　416 个公共 token ＋ 96 个指令 token</div></header>
+<main><div id="live" hidden>
+<section><h2>完整仿真　/　Marvin 双臂 ＋ Qwen ＋ YOLOX-S ＋ Vosk</h2>
+<p id="intro"></p><div class="scroll" id="joint"></div>
+<p>前三列时延按计划发布相机帧到 YOLOX-S 完成统计。前段为首条指令前的 40 帧，全程包含后续 260 帧。动作复核包含目标改址、接触、落点和松手检查。</p>
+<details><summary>查看分块、时序与整机资源</summary><div class="scroll" id="res"></div><div class="scroll" id="paired"></div><p>计算耗时只累计公共前缀的 Prefill 调用。就绪余量含等待，单位为 ms。CPU、GPU、EMC 是 tegrastats 在任务期间的整机百分比均值。</p></details>
+<p>完整仿真只在已知空档场景测试。所有方案使用相同的实时渲染时刻，首条指令到达后的 96 个 token 始终分成三块，避免块大小变化影响归因。以下两模型实验独立统计。</p></section></div>
+<h2>最小闭环　/　Qwen ＋ YOLOX-S</h2><button id="a" onclick="show(0)">连续 25 Hz</button> <button id="b" onclick="show(1)">有已知空档</button>
+<div id="cards" class="cards"></div>
+<section><h2>前缀计算对视觉与指令的影响</h2><div class="scroll" id="tab"></div>
+<p>前段统计指令到达前的 40 帧。全程统计全部 60 帧。视觉延迟从计划发布时间算到推理结束，截止时间统一为 40 ms。首 token 从第 1600 ms 的指令释放时刻开始计时，含排队。</p></section>
+<section><select id="round" onchange="draw()"></select><h2>逐轮调度与视觉延迟</h2>
+<p><span style="color:#2a6ea5">■ 公共前缀分块</span>　<span style="color:#008c79">■ 新指令分块</span>　<span style="color:#cf6331">┃ 视觉耗时</span>　灰色区间表示计划中的相机空档。悬停查看每块计算时长。</p>
+<div id="plot" class="scroll"></div><p id="cap"></p></section>
+<section><h2>计算发生在什么时候</h2><div id="costs" class="scroll"></div>
+<p>计算用时只累计同步 Prefill 调用。主动等待单独统计。就绪余量为指令到达前公共前缀已算完的时间，取四轮中最小值。固定块遇到尾段时按剩余 token 截短。</p></section>
+<section><h2>怎么区分两种机制</h2>
+<p>A、B、D 分别为 32、64、128 token 的固定分块。R 根据下次相机发布和上一帧完成情况选择块长。T 在固定 128 的基础上等待已知长空档。W 合并两种策略。R 和 W 在指令与相机同时到达时还会有界等待该帧完成。</p>
+<p>连续模式每帧间隔 40 ms。空档模式前 40 帧分两批，每批按 25 ms 间隔发布，第 16 和 17 帧间隔 625 ms。两种模式在 1600 ms 后均恢复 25 Hz。相机时刻表预先给定，后续执行耗时未知。每次试验清空 KV，公共前缀在 80 ms 可用，预计算阶段屏蔽指令尾部。</p>
+<p id="foot"></p></section></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),f=(v,d=2)=>Number(v).toFixed(d),names={A:'A　固定 32',B:'B　固定 64',D:'D　固定 128',R:'R　动态分块',T:'T　固定 128＋等待',W:'W　动态分块＋等待'};
+let rows,scene;
+function table(id,heads,vals){$(id).innerHTML='<table><tr><th>策略</th>'+heads.split('|').map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><td>'+names[r.mode]+'</td>'+vals(r).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'}
+function card(t,v,s){return '<article>'+t+'<strong>'+v+'</strong><small>'+s+'</small></article>'}
+function show(i){
+ scene=i;$('a').className=i?'':'on';$('b').className=i?'on':'';
+ rows=data.rows.filter(r=>+r.scene===i);
+ const get=k=>rows.find(r=>r.mode===k),w=get('W'),d=get('D'),a=get('A');
+ $('cards').innerHTML=card('前段视觉 P99　D → W',f(d.pre99,1)+' → '+f(w.pre99,1)+' ms','单独观察公共前缀预计算期间')+card('首 token 均值　A → W',f(a.ttft,0)+' → '+f(w.ttft,0)+' ms','固定 128 为 '+f(d.ttft,0)+' ms')+card('W 全程超期帧数',w.late40+' / '+w.frames,'全程视觉 P99 为 '+f(w.v99)+' ms');
+ table('tab','前段均值 ms|前段 P99 ms|全程 P99 ms|最大值 ms|超期帧|首 token ms|生成结束 ms',r=>[f(r.pre_mean),f(r.pre99),f(r.v99),f(r.vmax),r.late40,f(r.ttft,1),f(r.finish,1)]);
+ table('costs','前缀块长|平均块数|等待 ms|计算 ms|最小就绪余量 ms|选对动作',r=>[r.sizes,r.blocks,f(r.deferred,1),f(r.prefix_step,1),f(r.headroom,1),r.correct+' / '+r.runs]);
+ $('round').innerHTML=Array.from({length:a.runs},(_,j)=>'<option value="'+j+'">第 '+(j+1)+' 轮</option>').join('');draw();
+ $('foot').textContent='共 '+data.traces.length+' 轮，输出预算为 12 个 token，完整 token 序列共 '+data.unique+' 种。只验证左侧检查这条二选一指令。视觉使用同一帧重复推理，未计入实时渲染和控制开销。';
+}
+function draw(){
+ const x=t=>150+t*.378;
+ let s='<svg viewBox="0 0 1090 430" style="fill:#274860;font-size:13px">';
+ if(scene)s+='<rect x="'+x(375)+'" y="5" width="'+(625*.378)+'" height="389" fill="#e7edf2"/>';
+ for(let t=0;t<=2400;t+=400)s+='<path d="M'+x(t)+' 5v389" stroke="'+(t==1600?'#008c79':'#ccd8df')+'" stroke-dasharray="4 3"/><text x="'+(x(t)-10)+'" y="416">'+t+'</text>';
+ rows.forEach((r,j)=>{
+ const z=data.traces.find(v=>v.q.mode===r.mode&&+v.q.scene===scene&&v.q.rep===$('round').value),y=10+j*65;
+ s+='<text x="0" y="'+(y+22)+'">'+names[r.mode]+'</text>';
+ z.chunks.forEach(b=>{let xx=x(+b.start),ww=b.wall*.378;s+='<rect rx="2" x="'+xx+'" y="'+y+'" width="'+ww+'" height="18" fill="'+(+b.phase?'#2a6ea5':'#008c79')+'"><title>'+b.n+' token · '+f(b.wall,1)+' ms</title></rect><text x="'+(xx+ww/2)+'" text-anchor="middle" y="'+(y+13)+'" fill="white" font-size="11">'+b.n+'</text>'});
+ z.vision.forEach(([t,end])=>{s+='<path stroke="#cf6331" stroke-width="3" d="M'+x(t)+' '+(y+54)+'v-'+((end-t)*.68)+'"><title>'+f(end-t)+' ms</title></path>'});
+ });
+ $('plot').innerHTML=s+'</svg>';$('cap').textContent='横轴为本轮经过的毫秒数。绿色虚线为 1600 ms 的首次指令时刻。蓝色条内为实际块长，橙色线条越高，视觉延迟越大。';
+}
+if(data.full){
+ Object.assign(names,{K:'K　立即 32',L:'L　立即 128'});
+ $('live').hidden=false;
+ const meta=data.full.meta;rows=data.full.metrics;
+ $('intro').textContent=meta.runs+' 次连续双臂搬运，实时生成 '+meta.frames+' 帧，执行 '+meta.queries+' 次语言决策和等量的语音识别。各组执行轨迹摘要共 '+meta.unique_paths+' 组。';
+ table('joint','前段均值 ms|前段 P99 ms|全程 P99 ms|超 40 ms 帧|控制 P99 ms|首条响应 ms|决策超期|动作通过',r=>[f(r.pre_mean),f(r.pre99),f(r.v99),r.vlate,f(r.c99),f(r.first_ms,1),r.q_miss,r.success+' / '+r.n]);
+ table('res','实际块长|等待 ms|计算 ms|最小就绪余量|CPU %|GPU %|EMC %|内存 MiB',r=>[r.pre_sizes,f(r.pre_wait,1),f(r.pre_step,1),f(r.pre_headroom,1),f(r.cpu,1),f(r.gpu,1),f(r.emc,1),f(r.ram,0)]);
+ rows=data.integrated;
+ table('paired','编号|前段均值 ms|前段 P99 ms|全程 P99 ms|控制最长 ms|首条响应 ms|落点误差 mm',r=>[r.trial,f(r.pre_mean),f(r.pre99),f(r.v99),f(r.cmax),f(r.first_ms,1),f(r.landing,3)]);
+}
+show(1);
+</script></body></html>

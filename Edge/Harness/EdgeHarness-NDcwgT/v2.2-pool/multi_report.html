@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness | 多模型调度实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#16304a;background:#f2f6f8;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header{background:#102d43;color:white;padding:28px 5% 34px}main,header div{max-width:1190px;margin:auto}main{width:94%;padding:18px 0 55px}h1{font-size:clamp(25px,3.6vw,38px);margin:8px 0 4px}header b{font-size:13px;letter-spacing:2px;color:#79e3cb}header span{color:#ccdae6}h2{margin:0 0 10px;font-size:19px}article,section{background:white;border:1px solid #dbe6ec;border-radius:12px;padding:18px 20px}section{margin:15px 0}.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}article strong{display:block;font-size:27px;color:#087c72}small,p{color:#50687a;font-size:14px}p{margin:8px 0 0}.scroll{overflow-x:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;font-size:14px}th,td{text-align:right;padding:9px 8px;border-bottom:1px solid #e2eaf0}th{background:#f3f7fa;font-size:13px;color:#4a6479}td:first-child,th:first-child{text-align:left}td:first-child{font-weight:600}tbody tr:last-child{background:#e6f7f2;color:#05685d}tr:hover{background:#f4f9fd}select,button{padding:6px 12px;border-radius:7px;background:#eef4f7;border:0;color:#20445e;font:inherit;cursor:pointer;margin:3px}button.on{background:#0b746e;color:white}svg{min-width:820px;width:100%;display:block}#which{float:right}#tip{font-weight:600;color:#146961}summary{cursor:pointer;font-weight:600}.legend{font-size:13px;color:#50687a}
+</style><body>
+<header><div><b>EDGEHARNESS　/　JETSON AGX ORIN　·　MARVIN</b><h1>双臂搬运时，三个模型如何共享计算资源？</h1><span id="sub"></span></div></header>
+<main><div class="cards" id="cards"></div>
+<section><h2>从按时取图到按时执行</h2><div class="scroll" id="perf"></div>
+<p>每轮连续搬运 12 秒，摄像头 25 Hz，控制目标周期 5 ms。视觉端到端延迟从计划控制步的开始时间算到 YOLOX-S 完成，包含拍摄前的积压。采样后延迟从实际读取仿真姿态开始计算。所有超时帧均计入。</p>
+<p>控制间隔为相邻两次控制循环开始之间的墙钟时间。补步可能追平总时长，所以还要看最大间隔与超时次数。总耗时包含初始定位、动作与最后一帧推理，模型预热另计。</p></section>
+<section><select id="which" onchange="draw()"></select><h2>单轮时间线</h2>
+<div id="modes"></div>
+<div class="scroll" id="timeline"></div>
+<div class="legend"><span style="color:#8655b3">■ 公共前缀</span>　<span style="color:#2266ad">■ 指令到首 token</span>　<span style="color:#6f92af">■ 后续生成</span>　<span style="color:#c64c31">┆ 动作决策截止</span>　曲线虚线为视觉 40 ms 和控制 5 ms 目标</div>
+<p id="tip"></p><p>折线用对数刻度显示延迟，视觉含 300 帧，控制含 2399 个间隔。横轴按计划时刻对齐，指令条按实际时刻绘制。</p></section>
+<section><h2>提前算了什么，节省了多少时间</h2><div id="language" class="scroll"></div><p>每轮在 1.60、5.12 和 8.40 秒发出 3 次请求，分别决定检查方向、放置位置和能否松手。每次输入 512 个 token，生成预算 32 个 token。首个 token 在两个选项中按分数选择，后续生成只作为并发负载。</p>
+<p id="prefix"></p></section>
+<section><h2>整机资源与动作结果</h2><div id="device" class="scroll"></div>
+<p>tegrastats 约每 100 ms 采样。CPU 为全核平均占用，GPU 为 GR3D 忙碌比例，EMC 为内存控制器报告的利用率，均受动态调频影响。RAM 为整机共享内存，包含系统及其他进程。三项利用率均取实测窗口样本均值。</p><p id="checks"></p></section>
+<section><details open><summary>五组的差异与实验边界</summary>
+<p>A 使用独立工作线程和整段 512 token Prefill，关闭统一资源池。B 启用资源池、前台预留、32 token 分块和有界让行。C 在 B 上复用本轮相同的 416 个前缀 token。D 在 C 上让独立相机线程从姿态快照渲染。E 在 D 上于动作开始约 80 ms 后提前计算公共前缀。每轮清空前缀状态。</p>
+<p>各组保留同一套滚动逆运动学与路径复用、CUDA Graph、环形帧缓冲和相同的单帧反馈延迟。Qwen 的动作选择进入仿真，红色物块定位与高度控制使用标定图像特征。YOLOX-S 处理实时画面，Vosk 识别固定录音，两者均用于并发负载。实测仅覆盖已知前缀和固定动作时序，未测开放指令、真机安全或硬实时保证。</p>
+</details></section>
+</main><script>
+const [rows,runs,meta]=/*DATA*/;
+const $=id=>document.getElementById(id),f=(n,d=2)=>n==null?'—':n.toFixed(d),names=['A　整段推理','B　分块与资源池','C　再加前缀复用','D　再加异步取图','E　再加提前计算'];
+const [a,b,c,d,e]=rows,drop=(x,y)=>f(100*(1-y/x),1)+'%';
+$('sub').textContent='Qwen3.5-9B Q4_K_M　·　YOLOX-S TensorRT　·　Vosk 中文　/　'+meta.runs+' 次仿真　·　'+meta.frames+' 帧　·　'+meta.queries+' 次语言决策';
+function card(t,v,n){return '<article>'+t+'<strong>'+v+'</strong><small>'+n+'</small></article>'}
+$('cards').innerHTML=card('E 对 A　视觉 P99 降幅',drop(a.v99,e.v99),f(a.v99,1)+' → '+f(e.v99,1)+' ms')+card('E 对 A　控制 P99 降幅',drop(a.c99,e.c99),f(a.c99)+' → '+f(e.c99)+' ms')+card('E 对 D　首次指令响应降幅',drop(d.first_ms,e.first_ms),f(d.first_ms,0)+' → '+f(e.first_ms,0)+' ms')+card('E　动作与指令均通过',e.success+' / '+e.n,'最大落点误差 '+f(e.landing,3)+' mm');
+function table(id,t,values){$(id).innerHTML='<table><thead><tr><th>调度策略</th>'+t.split('|').map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+names[i]+'</td>'+values(r).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+table('perf','视觉 P99 ms|采样后 P99 ms|视觉超期率|控制 P99 ms|最大间隔 ms|间隔 >10 ms|平均总耗时 s',r=>[f(r.v99),f(r.capture99),f(r.vpct)+'%',f(r.c99),f(r.cmax),r.over10,f(r.wall_ms/1000,3)]);
+table('language','实算输入 / 轮|首次响应 ms|后两次均值 ms|请求完成 ms|生成 token/s|决策逾期|最大等待 ms',r=>[r.prefill,f(r.first_ms,1),f(r.next_ms,1),f(r.gen_ms,1),f(r.decode_tps,1),r.q_miss+' / '+3*r.n,f(r.gate_max)]);
+table('device','CPU %|GPU %|EMC %|RAM 均值 MiB|RAM 峰值 MiB|ASR ms|视觉 FPS|通过',r=>[f(r.cpu,1),f(r.gpu,1),f(r.emc,1),f(r.ram,0),r.ram_peak,f(r.asr_ms,0),f(r.fps),r.success+' / '+r.n]);
+$('prefix').textContent='E 组提前计算平均用时 '+f(e.prime_ms,0)+' ms，在首次请求前平均留出 '+f(e.prime_lead,0)+' ms。D、E 实际计算的输入 token 总量相同。生成速度按首 token 后的 31 个 token 计算。';
+$('checks').textContent='各轮执行轨迹摘要共 '+meta.unique_paths+' 组。三次指令各自的完整输出序列分别有 '+meta.token_variants.join('、')+' 种。语音识别结果共 '+meta.unique_text+' 种。';
+let mode='E';
+function choose(m){
+ mode=m;const old=$('which').selectedIndex;
+ $('which').innerHTML=runs.filter(r=>r.mode===mode).map(r=>'<option>第 '+(r.run+1)+' 轮</option>').join('');
+ $('which').selectedIndex=old<0||old>=$('which').length?0:old;
+ $('modes').innerHTML=names.map((n,i)=>'<button class="'+(n[0]===mode?'on':'')+'" onclick="choose(this.textContent[0])">'+n+'</button>').join('');draw();
+}
+function draw(){
+ const r=runs.filter(r=>r.mode===mode)[$('which').selectedIndex],x=t=>105+945*t/12100;
+ let s='<svg viewBox="0 0 1070 365" style="font-size:13px;fill:#426072">';
+ for(let i=0;i<=12;i++){const a=x(1000*i);s+='<path stroke="#dce6ed" d="M'+a+' 15v311"/><text x="'+(a-6)+'" y="350">'+i+'s</text>'}
+ function bar(t,end,color){s+='<rect y="24" height="20" rx="2" fill="'+color+'" x="'+x(t)+'" width="'+(x(end)-x(t))+'"/>'}
+ s+='<text x="4" y="39">Qwen</text>';
+ r.prime.forEach(j=>bar(...j,'#8655b3'));r.jobs.forEach(j=>{bar(j[0],j[1],'#2266ad');bar(j[1],j[2],'#8cafc9')});
+ for(let t of [3500,7300,9500])s+='<path d="M'+x(t)+' 11v314" stroke="#c64c31" stroke-dasharray="4 5"/>';
+ function series(arr,y,h,limit,unit,offset,name){
+ let pos=v=>y+h-h*Math.log1p(v)/Math.log1p(Math.max(...arr,limit*1.2));
+ s+='<text x="4" y="'+(y+10)+'">'+name+'</text><text x="4" y="'+(y+30)+'">'+f(Math.max(...arr),1)+' ms 峰值</text>';
+ s+='<path d="M105 '+pos(limit)+'h938" stroke="#db7739" stroke-dasharray="4 4"/>';
+ s+='<polyline fill="none" stroke="#00887c" stroke-width="1.5" points="'+arr.map((v,i)=>f(x(i*unit+offset))+','+f(pos(v))).join(' ')+'"/>';
+ }
+ series(r.vision,68,105,40,40,35,'视觉');series(r.control,212,110,5,5,0,'控制');
+ $('timeline').innerHTML=s+'</svg>';
+ $('tip').textContent='记录 '+r.trial+'　·　视觉逾期 '+r.vision.filter(v=>v>40).length+' 帧　·　三个决策分别耗时 '+r.jobs.map(j=>f(j[1]-j[0],0)).join(' / ')+' ms';
+}
+choose('E');
+</script></body></html>

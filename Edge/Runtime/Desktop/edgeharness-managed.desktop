@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=EdgeHarness · Marvin 多模型资源管理
+Exec=/bin/bash /home/rock/EdgeHarness-NDcwgT/v2.2-pool/rc365/../v23/env.sh rc365/managed_ui.py
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

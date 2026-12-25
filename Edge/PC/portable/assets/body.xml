@@ -1,0 +1,24 @@
+<body name="distr_counter_1_main">
+        <geom mesh="distr_counter_1_SyrupBottle007_vis" type="mesh" solimp="0.998 0.998 0.001" solref="0.001 2" friction="0.95 0.3 0.1" conaffinity="0" contype="0" group="1" name="distr_counter_1_g0" density="100" />
+        <body name="distr_counter_1_SyrupBottle007_Clear">
+          <geom mesh="distr_counter_1_SyrupBottle007_Clear_vis" type="mesh" solimp="0.998 0.998 0.001" solref="0.001 2" friction="0.95 0.3 0.1" conaffinity="0" contype="0" group="1" name="distr_counter_1_g1" density="100" />
+        </body>
+        <body name="distr_counter_1_SyrupBottle007_Lid">
+          <geom mesh="distr_counter_1_SyrupBottle007_Lid_vis" type="mesh" solimp="0.998 0.998 0.001" solref="0.001 2" friction="0.95 0.3 0.1" conaffinity="0" contype="0" group="1" name="distr_counter_1_g2" density="100" />
+        </body>
+        <body name="distr_counter_1_SyrupBottle007_Prop">
+          <geom mesh="distr_counter_1_SyrupBottle007_Prop_vis" type="mesh" solimp="0.998 0.998 0.001" solref="0.001 2" friction="0.95 0.3 0.1" conaffinity="0" contype="0" group="1" name="distr_counter_1_g3" density="100" />
+        </body>
+        <geom name="distr_counter_1_reg_bbox" type="box" pos="4.3907049999995855e-05 7.71877500000018e-05 -2.6723500000001147e-06" size="0.07500573014999999 0.040440750149999996 0.10194223245" group="1" conaffinity="0" contype="0" rgba="0.0 1.0 0.0 0.0" mass="0" solref="0.001 2" solimp="0.998 0.998 0.001" density="100" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_0" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g5" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_1" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g6" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_2" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g7" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_3" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g8" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_4" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g9" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_5" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g10" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_6" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g11" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_7" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g12" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_8" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g13" friction="0.95 0.3 0.1" />
+        <geom mesh="distr_counter_1_SyrupBottle007_collision_mesh_9" type="mesh" group="0" rgba="0.5 0 0 0.5" density="100" solref="0.001 2" solimp="0.998 0.998 0.001" name="distr_counter_1_g14" friction="0.95 0.3 0.1" />
+      <joint type="free" damping="0.0005" name="distr_counter_1_joint0" /><site pos="0.0 0.0 0.0" size="0.0019399999999999999 0.0019399999999999999 0.0019399999999999999" rgba="1 0 0 0" type="sphere" group="0" name="distr_counter_1_default_site" /></body>
+    

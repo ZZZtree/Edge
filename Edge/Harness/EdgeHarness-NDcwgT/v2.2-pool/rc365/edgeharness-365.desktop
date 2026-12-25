@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EdgeHarness · RoboCasa365 × Marvin
+Comment=双手屈指与滑台辅助关抽屉
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/rc365/launch.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

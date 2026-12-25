@@ -1,0 +1,15 @@
+<asset><mesh file="SyrupBottle007.obj" name="distr_counter_1_SyrupBottle007_vis" scale="0.97 0.97 0.97" />
+    <mesh file="Clear.obj" name="distr_counter_1_SyrupBottle007_Clear_vis" scale="0.97 0.97 0.97" />
+    <mesh file="Lid.obj" name="distr_counter_1_SyrupBottle007_Lid_vis" scale="0.97 0.97 0.97" />
+    <mesh file="Prop.obj" name="distr_counter_1_SyrupBottle007_Prop_vis" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_0.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_0" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_1.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_1" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_2.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_2" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_3.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_3" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_4.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_4" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_5.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_5" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_6.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_6" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_7.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_7" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_8.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_8" scale="0.97 0.97 0.97" />
+    <mesh file="collision_mesh_collision_9.obj" name="distr_counter_1_SyrupBottle007_collision_mesh_9" scale="0.97 0.97 0.97" />
+  </asset>

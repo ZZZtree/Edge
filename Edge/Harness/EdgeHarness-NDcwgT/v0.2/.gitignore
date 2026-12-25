@@ -1,0 +1,15 @@
+build*/
+__pycache__/
+*.onnx
+*.plan
+*.whl
+*.zip
+*.tgz
+*.b64
+*.part
+*.gguf
+frame.bin
+vosk
+vosk-model-*/
+run-*/
+!run-7vGIaH0k/

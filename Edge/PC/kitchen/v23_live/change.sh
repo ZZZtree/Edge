@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+export V23_CHANGE="$(printf '\u4ece\u4e0b\u5230\u4e0a\u9ea6\u7247\u5496\u5561\u8336\u53f6')"
+exec python3 v23/monitor.py "$1" "$2"

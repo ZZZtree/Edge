@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness · 动作决策与资源开销</title>
+<style>*{box-sizing:border-box}body{margin:0;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#edf3f6;color:#19364a;font-variant-numeric:tabular-nums}header{background:#102d43;color:white;padding:22px 4%}header div,main{width:94%;max-width:1140px;margin:auto}header b{color:#78dfcc;font-size:13px;letter-spacing:2px}h1{margin:6px 0;font-size:clamp(22px,3.4vw,34px)}h2{font-size:19px;margin:0 0 8px}main{padding:15px 0 42px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(223px,1fr));gap:12px}article,section{padding:17px 19px;background:white;border-radius:12px;border:1px solid #d6e2ea}section{margin-top:13px}strong{display:block;font-size:25px;color:#007668}small,p{font-size:14px;color:#4d677c}p{margin:7px 0 0}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}td,th{padding:8px;text-align:right;border-bottom:1px solid #e2eaf0}th{background:#eff5f8}td:first-child,th:first-child{text-align:left;font-weight:600}tbody tr:last-child{background:#eaf8f4}tbody tr:hover{background:#eaf0fb}select{float:right;font:inherit;color:#155975;background:#e8f1f6;border:0;padding:5px 9px;border-radius:6px}svg{width:100%;min-width:760px}summary{cursor:pointer;font-weight:600}</style>
+<body><header><div><b>EDGEHARNESS　 /　 JETSON AGX ORIN　 ·　 QWEN3.5-9B</b><h1>动作选定后，千问还在做什么？</h1><span id="total"></span></div></header>
+<main><div class="cards" id="cards"></div>
+<section><h2>一次决策和一次请求是两个计时点</h2><div class="scroll" id="time"></div>
+<p>动作一旦选定就交给仿真。I、P 继续输出 31 个 token 作为并发压力，U、S 在动作选定后结束。每轮使用相同的 416 个公共 token 和三条各 96 个新 token 的指令。所有输入均按 32 分块，公共前缀及指令中间块都跳过无用的词表输出。</p></section>
+<section><select id="which" onchange="draw()"></select><h2>实际请求时间线</h2><div class="scroll" id="plot"></div>
+<p><span style="color:#008374">■ 请求发出至动作选定</span>　<span style="color:#c66926">■ 动作选定后的生成</span>　竖线为控制器计划读取决策的时刻。横轴单位为秒。</p></section>
+<section><h2>同一段仿真中的系统开销</h2><div id="device" class="scroll"></div><p>约每 100 ms 读取 tegrastats。GPU 与 EMC 表示实际频率下的忙碌比例，数值不能直接换算为带宽。功率取 GPU 和 SoC 共用电源轨 VDD_GPU_SOC 的瞬时读数均值。RAM 为整机共享内存。</p></section>
+<section><h2>输出层单独对照</h2><p id="micro"></p><p id="kernel"></p>
+<p>Qwen 只在二选一指令的最后一个输入块使用两个权重行。其他候选得分被设成负无穷，单步文本生成保持原输出层。动作分数差按同轮同指令与 I 组对比。完整序列只对保留全部生成的两组检查。</p>
+<div class="scroll" id="check"></div></section>
+<section><h2>实时性与动作质量</h2><div id="control" class="scroll"></div><p id="limit"></p><p>固定指令包括检查方向、改变落点和松手。机器人在 MuJoCo 中使用标定图像反馈，YOLOX-S 处理实时图像，Vosk 并发识别录音。每种策略四轮，仿真允许控制补步。这组实验只验证封闭动作选择，未验证开放式输出或真机实时性。</p>
+<details><summary>查看每一轮的开销</summary><div id="raw" class="scroll"></div></details></section></main>
+<script>
+const [rows,trials,meta,p]=/*DATA*/;
+const $=id=>document.getElementById(id),f=(x,n=2)=>x==null?'—':x.toFixed(n);
+const names={I:'I　原版 32 输出',U:'U　提前结束',P:'P　只算候选分数',S:'S　两项合用'};
+function table(id,t,a,data=rows){$(id).innerHTML='<table><thead><tr>'+t.split('|').map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+a(r).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function card(t,v,z){return '<article>'+t+'<strong>'+v+'</strong><small>'+z+'</small></article>'}
+const [i,u,h,s]=rows;
+$('total').textContent=meta.runs+' 次双臂搬运　·　'+meta.frames+' 帧实时视觉　·　'+meta.queries+' 次动作选择　·　25 Hz 相机，200 Hz 控制目标';
+$('cards').innerHTML=card('每轮省去的后台生成',f(3*(i.tail_ms-s.tail_ms)/1000,2)+' s','三次决策共省 93 个输出 token')+card('GPU 平均忙碌比例',f(i.gpu,1)+' → '+f(s.gpu,1)+'%','I 组与 S 组对比')+card('EMC 平均利用率',f(i.emc,1)+' → '+f(s.emc,1)+'%','I 组与 S 组对比')+card('搬运成功',rows.reduce((a,b)=>a+b.success,0)+' / '+meta.runs,meta.unique_paths+' 组执行路径摘要');
+table('time','策略|输出 token / 请求|最后输入块 ms|选定动作 ms|后续生成 ms|请求总计 ms|整轮 s',r=>[names[r.mode],'IP'.includes(r.mode)?32:1,f(r.last_ms),f(r.ttft),f(r.tail_ms),f(r.gen_ms),f(r.wall_ms/1000,3)]);
+table('device','策略|CPU %|GPU %|EMC %|GPU＋SoC W|RAM MiB|视觉 FPS',r=>[names[r.mode],f(r.cpu),f(r.gpu),f(r.emc),f(r.gpu_soc_w),f(r.ram,0),f(r.fps)]);
+table('check','策略|候选分数差一致|动作一致|完整输出一致|决策逾期',r=>[names[r.mode],r.scores+' / '+3*r.n,r.decisions+' / '+3*r.n,r.text==null?'不适用':r.text+' / '+3*r.n,r.q_miss]);
+table('control','策略|视觉 P99 ms|视觉超 40 ms|控制 P99 ms|控制最大 ms|控制超 10 ms|通过',r=>[names[r.mode],f(r.v99),r.vlate+' / '+r.frames,f(r.c99),f(r.cmax),r.over10,r.success+' / '+r.n]);
+table('raw','编号|动作 ms|末块 ms|后续生成 ms|GPU %|EMC %|视觉 P99 ms',r=>[r.trial,f(r.decision_ms),f(r.last_ms),f(r.tail_ms),f(r.gpu),f(r.emc),f(r.v99)],trials);
+$('micro').textContent=p.n?'无其他模型并发时，末尾 32 token 的平均处理时间从 '+f(p.full)+' ms 降到 '+f(p.pair)+' ms，'+p.wins+' / '+p.n+' 对更快。两项候选的浮点分数全部一致。':'仅展示仿真实测。';
+$('kernel').textContent=p.full_kernel?'Nsight Systems 单独跟踪的词表投影内核从 '+f(p.full_kernel,3)+' ms 降到 '+f(p.pair_kernel,3)+' ms，每种形状两次。内核耗时只占整块计算的一部分。':'';
+$('limit').textContent='控制最长间隔在 S 组为 '+f(s.cmax)+' ms，在 I 组为 '+f(i.cmax)+' ms。P99 与最大值需分别看待。';
+$('which').innerHTML=Array.from({length:i.n},(_,j)=>'<option value="'+j+'">第 '+(j+1)+' 轮</option>').join('');
+function draw(){
+ let g='<svg viewBox="0 0 1060 185" style="font-size:13px;fill:#355368">';const x=t=>155+t*0.073;
+ for(let k=0;k<=12;k++){let a=x(1000*k);g+='<path d="M'+a+' 5v148" stroke="#d9e5eb"/><text x="'+(a-4)+'" y="176">'+k+'</text>'}
+ for(let k of [3500,7300,9500])g+='<path d="M'+x(k)+' 5v148" stroke="#667496" stroke-dasharray="3 3"/>';
+ rows.forEach((r,j)=>{let t=trials.find(z=>z.trial===$('which').value+'-'+r.mode),y=11+37*j;g+='<text x="2" y="'+(y+14)+'">'+names[r.mode]+'</text>';
+ for(let a of t.jobs){for(let k=0;k<2;k++)g+='<rect x="'+x(a[k])+'" y="'+y+'" width="'+(x(a[k+1])-x(a[k]))+'" height="19" rx="2" fill="'+(k?'#d68a48':'#008778')+'"><title>'+f(a[k+1]-a[k])+' ms</title></rect>'}
+ });$('plot').innerHTML=g+'</svg>'}
+draw();
+</script></body></html>

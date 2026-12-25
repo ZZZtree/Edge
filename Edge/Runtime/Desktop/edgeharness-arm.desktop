@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=EdgeHarness 灵巧手工作台
+Comment=Qwen 3.5 9B · MuJoCo 桌面机械臂仿真
+Exec="/home/rock/EdgeHarness-NDcwgT/v1.3-arm/start.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v1.3-arm
+Icon=/home/rock/EdgeHarness-NDcwgT/v1.3-arm/logo.svg
+Terminal=false
+StartupWMClass=EdgeHarness
+Categories=Science;Robotics;

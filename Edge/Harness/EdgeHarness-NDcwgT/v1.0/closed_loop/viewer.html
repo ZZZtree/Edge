@@ -1,0 +1,121 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EdgeHarness · G1 闭环实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f2;color:#142d38;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1240px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:16px 2px}small{font:600 12px monospace;letter-spacing:1.4px;color:#287068}h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.8px;margin:6px 0}h2{font-size:18px;margin:0}p{margin:6px 0;color:#47616a;font-size:14px}
+section{background:white;border:1px solid #d6e1e2;border-radius:16px;margin:14px 0;padding:21px}
+.row,.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row{justify-content:space-between}
+select,button{font:inherit;border:1px solid #c9d5d6;border-radius:8px;background:white;color:#18323e;padding:7px 12px;cursor:pointer}
+button{background:#056d61;color:white;font-weight:600;border:0;min-width:76px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+article{background:#102e39;color:white;overflow:hidden;border-radius:12px}
+.heading{padding:14px 17px 2px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px}
+.heading select{font-size:14px;background:#214552;border-color:#57737d;color:white}
+svg{display:block;width:100%}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);background:#193b46;padding:12px 14px;gap:6px;color:#c1d5da;font-size:12px}.metrics b{font-size:clamp(15px,1.6vw,20px);display:block;color:#fff}
+.controls{display:flex;align-items:center;gap:12px}input[type=range]{flex:1;min-width:60px;accent-color:#007468}
+.scroll{overflow:auto;margin:12px 0}#plot svg{min-width:650px}table{border-collapse:collapse;text-align:right;width:100%;white-space:nowrap;font-size:14px}
+td,th{border-bottom:1px solid #dfebea;padding:12px}th{background:#eff6f5;color:#42606a}td:first-child,th:first-child{text-align:left}
+.flag{color:#107867;background:#e7f6f1;padding:9px 15px;border-radius:10px;font-weight:600}footer{padding:0 6px 20px}
+@media(max-width:760px){main{padding:8px}section{padding:13px}.pair{grid-template-columns:1fr}.metrics{font-size:11px}.controls{gap:6px}button,select{font-size:13px;padding:7px 9px}.heading{padding:10px 12px 0}}
+</style>
+<main><header><div><small>EDGEHARNESS　 /　 G1　·　MUJOCO　·　ORIN</small>
+<h1>推理延迟会让机器人多走几厘米？</h1><p>语音任务「请走到小猫图片前面停下」　·　目标停车距离 1.00 m</p></div><div id="count" class="flag"></div></header>
+<section><div class="row"><h2>同一场景，双路同步回放</h2><div class="filters"><select id="scenario" aria-label="场景"></select><select id="rep" aria-label="重复序号"></select></div></div>
+<div class="pair" id="pair"></div>
+<div class="controls"><button id="play">播放</button><input type="range" min="0" max="5990" step="10" id="time" aria-label="回放时间"><b id="stamp"></b><select id="rate" aria-label="倍速"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select></div>
+<p id="memo"></p><p>轨迹来自板端物理仿真，骨架按关节位置投影，目标牌为示意。绿带是停车容差区，白色虚线是目标中心。可拖动时间轴查看制动过程。</p></section>
+<section><div class="row"><h2>反馈与资源曲线</h2><div class="filters"><b style="color:#ad5b2c" id="legend0"></b><b style="color:#087d73" id="legend1"></b>
+<select id="field" aria-label="数据指标"><option value="8">视觉结果年龄 / ms</option><option value="1">前进位移 / m</option><option value="4">实际速度 / m/s</option><option value="5">指令速度 / m/s</option><option value="6">检测置信度</option><option value="9">动作年龄 / ms</option><option value="gpu">GPU 活跃率 / %</option><option value="cores">进程 CPU / 核</option><option value="emc">EMC / %</option></select></div></div>
+<div class="scroll" id="plot"></div><p>横轴为仿真时间（秒）。橙色虚线标出本轮 Qwen 请求的计划到达时刻。视觉年龄从采集图像起算，反映当前使用的识别结果有多旧。</p></section>
+<section><h2>全部试验结果</h2><div class="scroll"><table><thead><tr><th>模式</th><th>成功 / 轮</th><th>停车误差<br>cm</th><th>稳定起点<br>s</th><th>视觉年龄<br>P99 ms</th><th>跳帧<br>视觉 / 动作</th><th>超时<br>视觉 / 动作</th><th>首 token<br>ms</th><th>GPU<br>%</th><th>功率<br>W</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p>要求全程无碰撞、无跌倒，最后 0.5 秒内保持直立，水平速度低于 0.10 m/s，纵向偏差不超过 15 cm，横向不超过 25 cm。无图对照单独检查是否保持原地。误差为最终纵向绝对偏差的均值，稳定起点只统计成功轮次。功率为三路遥测之和。</p></section>
+<footer><p>每个场景使用不同的初始横向偏移和语言请求时刻。两路按相同场景和重复序号配对。传感器、动作和计算负载均来自已记录的运行，切换选项不会重新启动模型。</p></footer></main>
+<script>
+const [names,summary,replays]=/*PAYLOAD*/;
+const $=id=>document.getElementById(id), fmt=(x,n=2)=>x==null||x<0?'—':x.toFixed(n),opt=(v,t)=>'<option value="'+v+'">'+t+'</option>';
+const modes=summary.map(x=>x.mode),phases=[...new Set(replays.map(r=>r.stats.phase))].sort((a,b)=>a-b);
+$('count').textContent=replays.length+' 轮实测　·　500 Hz 物理步进';
+$('summary').innerHTML=summary.map(x=>'<tr><td>'+names[x.mode]+'</td>'+[x.success+'/'+x.trials,fmt(x.error_cm),fmt(x.settled_s),fmt(x.vision_age_ms_p99,1),x.camera_skipped+' / '+x.motor_skipped,x.camera_late+' / '+x.motor_late,fmt(x.ttft,0),fmt(x.gpu,1),fmt(x.watts,1)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+$('scenario').innerHTML=phases.map(p=>opt(p,'Qwen 在 '+(p/1000).toFixed(2)+' s 到达')).join('');
+$('scenario').value=String(phases.at(-1));
+$('pair').innerHTML=[0,1].map(i=>'<article><div class="heading"><select aria-label="模式 '+i+'" id="mode'+i+'"></select><span id="end'+i+'"></span></div><div id="scene'+i+'"></div><div class="metrics" id="metrics'+i+'"></div></article>').join('');
+let active=[],current=0,playing=false,last=0;
+const colors=['#db8353','#35c3a5'];
+function choose(reset){
+ const pool=replays.filter(r=>r.stats.phase==+$('scenario').value);
+ const n=Math.max(...modes.map(k=>pool.filter(r=>r.stats.mode==k).length));
+ if(reset){$('rep').innerHTML=Array.from({length:n},(_,j)=>opt(j,'第 '+(j+1)+' 次')).join('');$('rep').value='0'}
+ const options=modes.map(k=>pool.filter(r=>r.stats.mode==k)[+$('rep').value]).filter(Boolean);
+ active=[0,1].map(i=>{
+ let s=$('mode'+i),key=s.value||['b','f'][i];
+ s.innerHTML=options.map(r=>opt(r.stats.mode,names[r.stats.mode])).join('');
+ let r=options.find(x=>x.stats.mode===key)||options[Math.min(i,options.length-1)];
+ s.value=r.stats.mode;$('legend'+i).textContent=names[s.value];
+ $('end'+i).textContent=s.value==='n'?'无图 · '+(r.stats.success?'原地保持':'异常移动'):'误差 '+fmt(r.stats.error_cm,1)+' cm · '+(r.stats.success?'成功':'失败');
+ return r;});
+ let a=active[0].stats;$('memo').textContent='初始横移 '+Math.round(100*a.offset)+' cm，Qwen 在 '+(a.phase/1000).toFixed(2)+' 秒到达。';
+ $('time').max=String((active[0].body.length-1)*10);
+ if(reset)current=a.phase+160;
+ chart();draw();
+}
+function line(a,b,color,w=1,dash=''){
+ return '<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round" stroke-dasharray="'+dash+'"/>'}
+function poly(pts,c){return '<polygon points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="'+c+'"/>'}
+function scene(r,i){
+ let b=r.body[Math.round(current/10)],pts=r.bones[Math.min(r.bones.length-1,Math.floor(current/40))];
+ let pr=(x,y,z)=>[83+x*158+55*y,271-147*z-30*y+4*x];
+ let j=k=>pr(...pts.slice(k*3,k*3+3).map(x=>x/1000));
+ let s='<svg viewBox="0 0 552 327" aria-label="G1 关节回放">';
+ const floor=(a,b)=>[pr(a,-.75,0),pr(b,-.75,0),pr(b,.75,0),pr(a,.75,0)];
+ s+=poly(floor(-.18,2.55),'#234958')+poly(floor(1.23,1.53),'#286c63');
+ for(let x=0;x<=2.51;x+=.25)s+=line(pr(x,-.75,0),pr(x,.75,0),'#3c616f');
+ for(let y=-.75;y<=.76;y+=.25)s+=line(pr(-.18,y,0),pr(2.55,y,0),'#3c616f');
+ s+=line(pr(1.38,-.75,0),pr(1.38,.75,0),'#fff',2,'5 4');
+ s+=poly([pr(2.38,-.65,0),pr(2.38,.65,0),pr(2.38,.65,1.8),pr(2.38,-.65,1.8)],'#416271');
+ s+='<g transform="translate(458,134)"><rect x="-28" y="-35" width="56" height="69" rx="4" fill="#e2eee8"/>';
+ if(r.stats.mode!=='n')s+='<path fill="#995835" d="M-20 -21L-7 -12 Q0 -14 6 -12L20 -21V4 C20 25 -20 25 -20 4Z"/><circle cx="-8" cy="-1" r="2.5" fill="#ffe2aa"/><circle cx="8" cy="-1" r="2.5" fill="#ffe2aa"/><path d="M-4 5h8l-4 4z" fill="white"/>';
+ s+='</g>';
+ let foot=pr(b[1],b[2],.005);
+ s+='<ellipse cx="'+foot[0]+'" cy="'+foot[1]+'" rx="31" ry="6" fill="#0b242b88"/>';
+ for(let [a,c] of [[1,6],[7,12],[13,15],[16,22],[23,29]]){
+ let prev=a===16||a===23?15:0;
+ for(let k=a;k<=c;k++){
+ let w=k<=12?11:k<=15?20:8;
+ s+=line(j(prev),j(k),'#081f2b',w+4)+line(j(prev),j(k),k<=6||k>=16&&k<=22?'#91adbc':'#dce9ee',w);
+ prev=k;}}
+ for(let k of [0,4,6,10,12,15,19,26]){
+ let a=j(k);s+='<circle cx="'+a[0]+'" cy="'+a[1]+'" r="'+(k===0?10:5)+'" fill="'+colors[i]+'"/>'}
+ s+=line(j(16),j(23),'#d9e7ec',13);
+ let a=j(15),l=j(16),h=j(23),neck=[(l[0]+h[0])/2,(l[1]+h[1])/2];
+ s+=line(a,neck,colors[i],21)+line(neck,[neck[0],neck[1]-19],'#c9dce4',9);
+ s+='<rect x="'+(neck[0]-10)+'" y="'+(neck[1]-38)+'" width="24" height="25" rx="9" fill="#eaf3f4"/><rect x="'+(neck[0]+2)+'" y="'+(neck[1]-33)+'" width="13" height="10" rx="3" fill="#143745"/>';
+ s+='<g fill="#d3e4e8" font-size="12"><text x="37" y="315">起点</text><text x="232" y="315">停车区</text><text x="411" y="315">目标牌</text><text x="22" y="33">'+(b[5]>.1?'前进指令':'停止指令')+'　·　'+(b[6]>=.3?'检测到目标':'未确认目标')+'</text></g></svg>';
+ $('scene'+i).innerHTML=s;
+ let sensor=r.resource.findLast(v=>v[0]<=current);
+ $('metrics'+i).innerHTML=[['距牌 m',fmt(2.38-b[1])],['速度 m/s',fmt(b[4])],['视觉年龄 ms',fmt(b[8],0)],['GPU %',fmt(sensor?.[1],0)]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('');
+}
+function chart(){
+ let key=$('field').value,sec=+$('time').max/1000;
+ let vals=active.map(r=>['gpu','cores','emc'].includes(key)?r.resource.map(x=>[x[0],x[{gpu:1,cores:2,emc:3}[key]]]):r.body.map(x=>[x[0],x[+key]]));
+ let ymax=Math.max(.1,...vals.flat().map(x=>x[1]))*1.06;
+ const x=t=>62+968*t/(1000*sec),y=v=>185-164*Math.max(v,0)/ymax;
+ let s='<svg viewBox="0 0 1060 220">';
+ for(let i=0;i<=4;i++){let v=ymax*i/4;s+=line([62,y(v)],[1030,y(v)],'#dbe7e8')+'<text x="52" y="'+(y(v)+4)+'" font-size="13" text-anchor="end">'+v.toFixed(ymax>8?0:2)+'</text>'}
+ for(let t=0;t<sec;t++)s+='<text x="'+x(t*1000)+'" y="208" font-size="13">'+t+'</text>';
+ for(let i=0;i<2;i++)s+='<polyline points="'+vals[i].filter(v=>v[1]>=0).map(v=>x(v[0])+','+y(v[1])).join(' ')+'" fill="none" stroke="'+['#ce703a','#008479'][i]+'" opacity=".85" stroke-width="2"/>';
+ let p=x(active[0].stats.phase);s+=line([p,12],[p,185],'#ce703a',2,'5 4');
+ $('plot').innerHTML=s+'<line id="marker" stroke="#173441" stroke-width="2" y1="12" y2="185"/></svg>';
+}
+function draw(){
+ current=Math.min(+$('time').max,Math.max(0,current));$('time').value=current;
+ $('stamp').textContent=(current/1000).toFixed(2)+' s';active.forEach(scene);
+ for(let k of ['x1','x2'])$('marker').setAttribute(k,62+968*current/(+$('time').max));
+}
+function stop(){playing=false;$('play').textContent='播放'}
+function frame(ts){if(!playing)return;current+=(ts-last)*(+$('rate').value);last=ts;draw();if(current>=+$('time').max)stop();else requestAnimationFrame(frame)}
+$('play').onclick=()=>{if(playing)return stop();if(current>=+$('time').max)current=0;playing=true;last=performance.now();$('play').textContent='暂停';requestAnimationFrame(frame)};
+$('time').oninput=()=>{stop();current=+$('time').value;draw()};
+for(let id of ['mode0','mode1','scenario','rep'])$(id).onchange=()=>{stop();choose(id==='scenario')};
+$('field').onchange=()=>{chart();draw()};choose(true);
+</script></html>

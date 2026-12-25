@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=EdgeHarness 2.2 · Marvin 并发读取测试
+Comment=Marvin 021Pro 共享帧和三路 YOLOX 读取对照
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/bandwidth.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;
+StartupWMClass=MarvinBandwidth

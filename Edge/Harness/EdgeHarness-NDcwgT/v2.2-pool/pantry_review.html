@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>厨房台面整理 · EdgeHarness</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f3ed;color:#152f32;margin:0;font:15px/1.7 "Microsoft YaHei",sans-serif}
+main{max-width:1050px;padding:26px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{margin:1px 0;font-size:29px}header b,header span{font:600 13px monospace;letter-spacing:1.4px;color:#11695c}video{display:block;aspect-ratio:1216/688;width:100%;background:#112532;border-radius:13px;margin-top:17px}h2{font-size:20px;margin:22px 0 7px}p{margin:6px 0;color:#44585c}
+nav{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}button{border:1px solid #ced7cf;background:white;color:#203939;cursor:pointer;border-radius:8px;padding:10px 14px;font:inherit;text-align:left}button:hover{border-color:#187064}button.on{background:#11695c;color:white}#steps button{flex:1;min-width:145px}small{display:block;font-size:13px;opacity:.87}section{border-radius:12px;padding:16px 23px;background:white;margin:12px 0;overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:6px 12px;border-bottom:1px solid #e6ede9}td:first-child,th:first-child{text-align:left}th{color:#106960;background:#edf6f1}#note{border-left:3px solid #d6984e;padding-left:12px}footer{color:#596765;font-size:13px;margin-bottom:30px}
+@media(max-width:660px){main{padding:12px}section{padding:10px}h1{font-size:24px}}
+</style>
+<main>
+<header><div><b>EDGEHARNESS &nbsp; / &nbsp; MARVIN 021 PRO</b><h1>厨房台面整理</h1></div><span>JETSON ORIN &nbsp; × &nbsp; MUJOCO</span></header>
+<p>三个包装盒互相占着目标位，双手先把麦片移到空位，依次摆好咖啡和茶叶，最后再取回麦片。</p>
+<video id="movie" controls preload="auto" playsinline muted src="data:video/mp4;base64,VIDEO_DATA"></video>
+<nav id="steps"></nav>
+<p>点击步骤可跳转。上方为默认任务 G 组的姿态回放，48 秒仿真以 2 倍速播放，结尾停留 1 秒。右上为离线跟随视角。</p>
+<h2>同场景对照</h2>
+<nav id="tabs"></nav>
+<section><b id="task"></b><p id="info"></p><table><thead><tr><th>整轮统计</th><th>X · 基线</th><th>G · Harness</th></tr></thead><tbody id="stats"></tbody></table><p id="note"></p></section>
+<h2>任务边界</h2>
+<p>桌上三盒食品分别重 145、160、175 克。两只杯子、两只瓶子、果盘与砧板为六个独立干扰物。动作完成要求双手越障时保持接触，落点误差小于 25 mm，其他物体位移小于 5 mm，松手后再次识别各格。</p>
+<p>千问将中文指令解析为目标排列。固定相机按颜色识别四格，规划器寻找空位。千问在执行中校验取物侧、移动方向和放下动作。Marvin 通过双臂逆解和额外的仿真滑台完成搬运。此项没有测试任意物体抓取。</p>
+<p>每组处理 1200 帧、12 次动作选择和 12 次录音识别。X 每次保留 32 个输出 Token，G 使用资源池、动态前缀分块、映射图像和候选层并在动作确定后停止。首动作等待不含首次整句解析和模型加载。视觉时延由计划到帧时刻计至检测结束。运行顺序和截图可能影响结果。</p>
+<footer>此页可离线回看。实时操作请在 Orin 桌面打开「EdgeHarness · 厨房台面整理」。</footer>
+</main>
+<script>
+const runs=/*results*/;
+const $=id=>document.getElementById(id), video=$('movie'), labels=['咖啡','麦片','茶叶'];
+for(let [i,row] of runs[0].steps.entries()){
+ let el=document.createElement('button');
+ el.innerHTML='0'+(i+1)+'　'+labels[row.item]+'盒　'+(row.src+1)+' → '+(row.dst+1)+'<small>落点误差 '+row.error_mm.toFixed(2)+' mm</small>';
+ el.onclick=()=>{video.currentTime=i*6;video.play()};
+ $('steps').append(el)
+}
+function active(box,i){Array.from($(box).children).forEach((b,j)=>b.classList.toggle('on',j===i))}
+video.ontimeupdate=()=>active('steps',Math.min(3,Math.floor(video.currentTime/6)));
+active('steps',0);
+const tabs=['默认任务 · 命令行','换序任务 · 界面截图','换序任务 · 无截图'];
+function change(i){
+ active('tabs',i);
+ const r=runs[i],a=r.groups;
+ $('task').textContent=r.plan.text;
+ $('info').textContent='运行顺序  '+r.plan.modes.split('').join(' → ')+'　·　各 4 次搬运，每组独立初始化。切换统计不改变上方回放。';
+ const fields=[['通过搬运次数','moves'],['最大落点误差 · mm','max_error_mm'],['干扰物最大位移 · mm','max_clutter_mm'],['首动作平均等待 · ms','action_ms'],['语言请求结束均值 · ms','request_ms'],['相机采集前等待 P99 · ms','capture'],['视觉执行均值 · ms','service'],['视觉端到端 P99 · ms','vision_p99'],['视觉超过 40 ms · 帧','late_frames']];
+ $('stats').innerHTML=fields.map(([title,k])=>'<tr><td>'+title+'</td>'+a.map(d=>'<td>'+d[k]+'</td>').join('')+'</tr>').join('');
+ $('note').textContent=['G 的最后一次搬运期间另开了界面预览。此轮只用于观察任务完成和原始时延。','每次搬运都同步保存了一张窗口截图，采集前等待明显增加。此轮用于诊断界面开销。','关闭截图后按相同指令和相同顺序复测。仅一轮对照，尚不能证明某种策略在所有场景都更快。'][i];
+}
+tabs.forEach((v,i)=>{let b=document.createElement('button');b.textContent=v;b.onclick=()=>change(i);$('tabs').append(b)});change(2);
+</script></html>

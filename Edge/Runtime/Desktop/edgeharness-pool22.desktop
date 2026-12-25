@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=EdgeHarness 2.2 · Marvin 资源池实验台
+Comment=Marvin 021Pro 桌面仿真与 Harness 对照
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/run.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;
+StartupWMClass=MarvinPool22

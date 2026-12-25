@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EdgeHarness / 双臂搬运与并发推理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f6;color:#173552;font:15px/1.65 "Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#113553;color:white}main,header>div{width:min(1160px,95vw);margin:auto;padding:25px 0}
+h1{font-size:clamp(24px,3vw,34px);margin:8px 0 4px}header p{margin:0;color:#c3d8ea}header span{color:#7ee4c9;font-weight:650;letter-spacing:2px;font-size:13px}header i{float:right;font-style:normal;color:#c3d8ea}
+main{padding-top:18px}article,.card,nav{border:1px solid #dce6ec;border-radius:13px;background:white;margin-bottom:16px;padding:17px 20px}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,select{appearance:auto;font:inherit;background:#eef3f7;border:0;border-radius:8px;padding:6px 12px;color:#234867;cursor:pointer}button.active{background:#006f65;color:white}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.card{min-width:0;padding:14px 17px}.card b{display:block;font-size:26px;letter-spacing:-.4px;margin-top:4px}
+small,p,footer{color:#506981;font-size:13px}p{margin:6px 0}h2{font-size:18px;margin:0 0 9px}h2 small{font-weight:400;margin-left:12px}
+.scroll{overflow:auto}table{width:100%;border-spacing:0;white-space:nowrap;text-align:right;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #e5ecf0}th{font-weight:500;color:#4b677d;font-size:13px;background:#f3f7f9}
+td:first-child,th:first-child{text-align:left;font-weight:600}tr:last-child td{border:0}tr.em td{background:#ebf8f5}td.bad,.bad{color:#ae4318}.ok{color:#007267}
+#chart{min-width:670px}svg{width:100%;display:block}svg text{font-size:12px;fill:#47677c}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}#details{margin:4px 0 0;width:100%}
+@media(max-width:850px){section{grid-template-columns:repeat(2,1fr)}header i{display:none}article,nav{padding:13px}.card b{font-size:22px}button{font-size:13px}}
+@media print{article,.card{break-inside:avoid}main,header>div{width:100%}header{background:white;color:#123}th,td{padding:4px}table,th{font-size:11px}}
+</style></head>
+<body><header><div><i id="totals"></i><span>EDGEHARNESS　 /　 MARVIN 021 PRO　 +　 ORIN</span>
+<h1>双臂搬运时，并发推理会拖慢控制吗？</h1>
+<p>MuJoCo 仿真　·　Qwen 3.5 9B　/　YOLOX-S　/　Vosk　/　四种摩擦条件下的物理预演</p></div></header>
+<main>
+<nav><label>测试环境　<select id="ctx"></select></label><div id="tabs"></div><p id="details"></p></nav>
+<section id="cards"></section>
+<article><h2>01　视觉和控制时延 <small>毫秒　·　按原始样本计算 P99</small></h2><div id="vision" class="scroll"></div>
+<p>每 33 ms 发起一次视觉推理。超时率按已执行的请求计算，跳过的周期单列。控制间隔按仿真步之间的实际时间计算，包含界面绘制和追赶步。控制目标为 5 ms，不能用 P99 证明硬实时性。</p><p id="capture"></p></article>
+<article><h2>02　物理预演与模型响应 <small>毫秒　·　每次搬运发起 4 批预演、2 次千问和 3 次语音识别</small></h2>
+<div class="scroll" id="jobs"></div>
+<p>预演排队从提交到开始执行。预演总耗时和千问响应从计划发起时刻起算，包含等待。每次千问输入 512 token、输出 64 token。A 到 D 的第二次请求复用 416 token。语音输入为同一段录音。</p></article>
+<article><h2>03　资源使用 <small>整机与应用分开计量</small></h2>
+<div id="resource" class="scroll"></div>
+<p>每 250 ms 采样。整机 CPU 与 GPU 是各次运行的平均负载，RAM 为整机统一内存峰值。应用核数为界面和工作进程合计 CPU 秒除以经过时间，RSS 求和可能重复计入共享页。两者均不能单独代表显存。功率只汇总 VDD_GPU_SOC、VDD_CPU_CV 和 VIN_SYS_5V0 三路读数。</p>
+<p id="env"></p></article>
+<article><h2>04　搬运结果 <small>误差单位为毫米，峰值取所选任务中的最差一次</small></h2>
+<div class="scroll" id="motion"></div>
+<p>通过要求为搬运时保持双侧接触，高度误差 ≤ 15 mm，横移跟踪误差 &lt; 20 mm，落点偏差 &lt; 25 mm，最终高度误差 &lt; 5 mm 且已松手。仿真按固定步长执行，墙钟变慢时可能补步。</p></article>
+<article><h2>05　逐次查看视觉时延 <small>横轴为计划发起时间，每个点代表一次已完成的检测</small></h2>
+<select id="run"></select>
+<div class="scroll"><div id="chart"></div></div><p id="dots"></p></article>
+<article><h2>实验范围与解读</h2>
+<p>直调使用完整预填充和独立模型调用。A 使用独立线程、固定 32 token 分块和前缀复用。B 在 A 上增加三线程资源池。C 在 B 上加入图像共享环、GPU 预处理及 32/64 token 自适应分块。D 仅将 C 的池容量增至四个工作线程。判断资源池本身的影响应对照 A 与 B，判断扩容效果应对照 C 与 D。</p>
+<p>各组使用同一套预设轨迹和扰动。初始定位与高度修正采用独立的红色色块视觉反馈。千问根据当前状态执行监测推理，YOLOX-S 与 Vosk 参与并发负载。预演在实际执行时读取最近快照，固定关节目标向前模拟 120 ms，不修改在线轨迹。此实验无法验证语言规划成功率或真机表现。</p>
+<p>每个实验环境独立统计。后台负载属于观测条件，未人为控制。样本数有限，重复的帧和控制步不等于独立实验次数。数据不含冷启动、模型加载、初始逆解和首条指令解析。</p></article>
+<footer id="foot"></footer></main>
+<script>
+const [sets,raw]=/*VALUES*/;
+const $=id=>document.getElementById(id), keys=[..."brioe"], names=["直调","A　旧版","B　初版池","C　优化池","D　四线程池"], colors=["#b96231","#4164ad","#8a64ae","#167d8f","#007259"];
+const titles=["全部场景","往返换向","低摩擦横移","二次变向"], desc=["三条路线均保持 3 秒，每次搬运运行 2,400 个控制步。","抬高 50 mm，横移至 +28 mm 后返回 −28 mm。摩擦系数 1.0，无外力。","抬高 70 mm，横移 −44 mm。摩擦系数降至 0.65，施加 2 N 外力 200 ms。","抬高 85 mm，依次横移至 +46、+12、+52 mm。摩擦系数降至 0.45，先后施加 +3 N 和 −3 N 外力。"];
+let scene=-1;
+const pct=(n,d)=>(100*n/d).toFixed(2)+"%", f=(n,k=2)=>n.toFixed(k), alertVal=(n,b)=>'<span class="'+(b?'bad':'ok')+'">'+n+'</span>';
+$("totals").textContent=raw.length+" 次搬运　 /　"+(raw.length*16)+" 条物理预演";
+$("ctx").innerHTML=sets.map((s,i)=>'<option value="'+i+'">第 '+(i+1)+' 组　·　整机 RAM 峰值 '+f(Math.max(...keys.map(k=>s[-1][k].ram))/1024,1)+' GiB</option>').join("");
+$("ctx").onchange=render;
+function render(){
+ const c=+$("ctx").value,d=sets[c][scene],a=d.r,e=d.e;
+ $("tabs").innerHTML=titles.map((x,i)=>'<button class="'+(i==scene+1?'active':'')+'" onclick="scene='+(i-1)+';render()">'+x+'</button>').join(" ");
+ $("details").textContent=desc[scene+1]+"　每种策略 "+e.runs+" 次搬运。下方摘要比较 D 与 A。";
+ const card=(title,k,suffix)=>{let delta=100*(e[k]/a[k]-1);return '<div class="card">'+title+'<b>'+f(e[k])+' '+suffix+'</b><small>A 为 '+f(a[k])+'　<span class="'+(delta<0?'ok':'bad')+'">'+(delta>0?'+':'')+f(delta,1)+'%</span></small></div>'};
+ $("cards").innerHTML=card("视觉 P99","vision","ms")+card("控制间隔 P99","ctrl","ms")+card("千问平均首字","q","ms")+'<div class="card">D 搬运通过<b>'+e.ok+' / '+e.runs+'</b><small>A 通过 '+a.ok+' / '+a.runs+'　·　D 预演超时 '+e.slow+' 批</small></div>';
+ const table=(id,cols,vals)=>{$(id).innerHTML='<table><thead><tr><th>调度方式</th>'+cols.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+keys.map((k,i)=>'<tr class="'+(k=='e'?'em':'')+'"><td><span class="dot" style="background:'+colors[i]+'"></span>'+names[i]+'</td>'+vals(d[k]).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'};
+ table("vision",["视觉 P99","超时 / 执行","超时率","跳过周期","发布 P99","控制 P99","间隔 >20 ms","最长间隔"],x=>[f(x.vision),x.late+' / '+x.n,pct(x.late,x.n),x.skip,f(x.pub),f(x.ctrl),x.long+' / '+x.steps,f(x.worst)]);
+ const spikes=keys.reduce((n,k)=>n+d[k].stalls,0),during=keys.reduce((n,k)=>n+d[k].screenshot_stalls,0);
+ $("capture").textContent="超过 100 ms 的控制间隔共 "+spikes+" 次。"+(during?("其中 "+during+" 次出现在自动截图附近（第 1250 至 1265 步），统计中全部保留。"):"");
+ table("jobs",["排队 P99","预演均值","超 1.5 s / 总批","首字均值","首次请求首字","第二次首字","千问完成均值","语音均值"],x=>[f(x.wait),f(x.pred),alertVal(x.slow+' / '+x.predn,x.slow>0),f(x.q),f(x.q1),f(x.q2),f(x.qtotal),f(x.asr)]);
+ table("resource",["CPU 均值","GPU 均值","RAM 峰值 MB","应用核数","RSS 峰值 MiB","三路均值 W","峰温 °C","归还 / 申请"],x=>[f(x.cpu)+'%',f(x.gpu)+'%',x.ram,f(x.cores),f(x.rss,1),f(x.watts),f(x.temp,1),x.leases?x.returned+' / '+x.leases:'—']);
+ $("env").textContent="当前环境共 "+keys.reduce((n,k)=>n+d[k].samples,0)+" 个电源采样点。各组完成同样的控制步数，实际运行时间和视觉推理次数会有差异。";
+ table("motion",["通过 / 尝试","双侧接触","保持高度峰差","横移峰差","落点均差","落点峰差","松手次数","平均用时 s"],x=>[alertVal(x.ok+' / '+x.runs,x.ok<x.runs),x.bilateral,alertVal(f(x.err),x.err>15),alertVal(f(x.track),x.track>=20),f(x.meanoff),alertVal(f(x.maxoff),x.maxoff>=25),x.release,f(x.wall)]);
+ $("run").innerHTML=raw.map((x,i)=>x.context===c&&(scene<0||x.scene===scene)?'<option value="'+i+'">'+titles[x.scene+1]+'　/　'+names[keys.indexOf(x.mode)]+'　/　'+x.batch+'</option>':'').join('');
+ $("foot").textContent='本组原始记录　'+[...new Set(raw.filter(x=>x.context===c).map(x=>x.batch))].join('　/　');
+ plot();
+}
+function plot(){
+ const r=raw[+$("run").value], max=Math.ceil(Math.max(42,...r.times.map(x=>x[1]))/10)*10,x=t=>46+1015*t/14000,y=t=>195-168*t/max;
+ let svg='<svg viewBox="0 0 1090 230" role="img" aria-label="视觉响应时间与 33 毫秒阈值">';
+ for(let t=0;t<=14000;t+=2000) svg+='<path d="M'+x(t)+' 24v171" stroke="#e2e9ef"/><text x="'+x(t)+'" y="218" text-anchor="middle">'+t/1000+' s</text>';
+ for(let t of [0,33,max])svg+='<path d="M46 '+y(t)+'h1015" stroke="'+(t==33?'#c56b38':'#d5dee5')+'" stroke-dasharray="5 3"/><text x="37" y="'+(y(t)+4)+'" text-anchor="end">'+t+'</text>';
+ for(let [t,v] of r.times)svg+='<circle cx="'+x(t)+'" cy="'+y(v)+'" r="2" fill="'+(v>33?'#c54e18':'#037c79')+'"><title>'+t+' ms / '+f(v)+' ms</title></circle>';
+ $("chart").innerHTML=svg+'</svg>';
+ $("dots").textContent="橙色点超过 33 ms。该次搬运"+(r.ok?"通过":"未通过")+"，保持高度最大误差 "+r.err+" mm，落点偏差 "+r.off+" mm。四批预演耗时分别为 "+r.fore.map(v=>f(v,1)).join("、")+" ms。";
+}
+$("run").onchange=plot;render();
+</script></body></html>

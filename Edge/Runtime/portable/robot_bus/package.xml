@@ -1,0 +1,1 @@
+<package format="3"><name>portable_test</name><version>0.1.0</version><description>Marvin replay tests</description><maintainer email="test@example.com">Test</maintainer><license>Proprietary</license><buildtool_depend>ament_cmake</buildtool_depend><member_of_group>rosidl_interface_packages</member_of_group></package>

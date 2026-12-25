@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EdgeHarness 4.0 · 预测调度实验版
+Comment=连续指令、六项对照与 Marvin 厨房仿真
+Exec="/home/rock/EdgeHarness-NDcwgT/v2.2-pool/rc365/launch40.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v2.2-pool
+Icon=/home/rock/EdgeHarness-NDcwgT/v2.2-pool/logo.svg
+Terminal=false
+Categories=Development;Science;

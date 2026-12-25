@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marvin · 多动作规划闭环</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f0f4f5;color:#183550;font:15px/1.7 "Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}header{background:#102e45;color:white;padding:25px 0}header div,main{width:min(1120px,95vw);margin:auto}header strong{color:#98f4d7;letter-spacing:2px;font-size:13px}h1{font-size:28px;margin:7px 0}h2{font-size:18px;margin:0 0 8px}section,article{background:white;border:1px solid #dde6ea;margin:14px 0;border-radius:12px;padding:17px 20px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}article{margin-bottom:0}b{color:#00746c;display:block;font-size:26px}p,small{font-size:13px;color:#4a6580;margin:8px 0}nav{margin-top:15px}button,select{font:inherit;padding:6px 14px;border:none;border-radius:8px;background:#dfe9ee;color:#31536b;cursor:pointer}button.on{background:#006c64;color:white}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:14px}td,th{padding:8px;border-bottom:1px solid #e3ecee}th{color:#48657d;background:#f3f7f8;font-size:13px;font-weight:500}td:first-child,th:first-child{text-align:left;font-weight:bold}tr:last-child{background:#ebf9f6}svg{display:block;min-width:700px;width:100%}svg text{font-size:13px;fill:#3b5770}.bar{display:inline-block;width:12px;height:9px;margin-right:4px}summary{cursor:pointer}select{float:right}@media(max-width:750px){.cards{grid-template-columns:1fr}article{padding:10px 15px}select{float:none}h1{font-size:22px}}</style></head>
+<body><header><div><strong>EDGEHARNESS　 / 　MARVIN 021 PRO　 /　 ORIN</strong><h1>提前规划能让机械臂少等多久？</h1>双手夹取　→　抬升 50 mm　→　左侧检查　→　回中　→　右侧检查　→　回中　→　放置与复核</div></header>
+<main><nav><button id="same" onclick="choose(0)">目标不变</button> <button id="changed" onclick="choose(1)">途中改目标</button>　<small id="runs"></small></nav>
+<div id="cards" class="cards"></div>
+<section><h2>从定位到松手复核</h2><div class="scroll" id="latency"></div><p>每次完整路线需要 12 秒模拟动作时间，实际按墙钟推进。启动含初次视觉定位和首条轨迹求解。途中等待从进入动作边界计到计划可用，等待期间仍执行夹持控制与物理步。总耗时为实测，未包含冷启动、模型加载与自然语言解析。</p></section>
+<section><select id="round" onchange="draw()"></select><h2>同一动作链中的计算与等待</h2>
+<p><i class="bar" style="background:#5083bd"></i>启动准备　<i class="bar" style="background:#119783"></i>运动期间后台求解　<i class="bar" style="background:#de762e"></i>动作边界等待　<i class="bar" style="background:#af4885"></i>目标变更</p>
+<div id="timeline" class="scroll"></div><p id="note"></p></section>
+<section><h2>复用了哪些计算</h2><div class="scroll" id="resources"></div><p>一次求解生成一对 43 × 14 的双臂路径，包含标称路径和高度修正量。有效复用不含取出后因目标变更而丢弃的结果。后台 CPU 仅计后续路点求解，初始定位与求解由主进程完成。路径峰值只计规划器持有的去重数组，未计仿真模型、进程通信副本和工作区。</p></section>
+<section><h2>控制和动作验收</h2><div class="scroll" id="control"></div><p>控制周期目标为 5 ms，超期时允许补步。P99 来自该策略所有控制间隔，最长间隔也保留。检查双侧接触、各检查位横向误差 &lt; 10 mm、全程横移误差 &lt; 20 mm、保持高度误差 ≤ 15 mm、落点偏差 &lt; 25 mm、最终高度误差 &lt; 5 mm 且已松手。</p></section>
+<section><h2>复核范围</h2><p>A 每到动作边界才计算下一站。B 复现原有先算全程并去重的策略。C 只提前一段，不复用。D 提前一段并按初始定位、高度、修正上限和目标偏移复用。B 与 D 都会在收到变更时重算放置点。</p>
+<p>目标变化由测试程序在第 1460 个动作控制步注入。夹持高度由全景相机反馈修正，物块由 MuJoCo 接触动力学驱动。所有方案在同一场景的五组实际执行路径摘要均已核对。固定任务和单次改点只验证了动作调度，不覆盖开放语言泛化或移动障碍避让。</p><p id="outliers"></p></section></main>
+<script>
+const [summary,raw]=/*DATA*/;
+const $=s=>document.getElementById(s), f=(v,n=2)=>v.toFixed(n), names=["A　逐段现算","B　全量预规划＋复用","C　提前一步","D　提前一步＋复用"];
+let moving=1;
+const delays=raw.filter(r=>r.max_ms>120);
+$('outliers').textContent='两个场景合计 '+raw.length+' 次实验，其中 '+delays.length+' 次的最长控制间隔超过 120 ms。请结合控制间隔判断实时性。主进程与求解 CPU 时间之和不含后台进程通信等全部开销。';
+function choose(m){
+ moving=m;
+ $('same').className=m?'':'on';$('changed').className=m?'on':'';
+ const rows=summary.filter(x=>+x.change===m),[a,b,c,d]=rows;
+ $("runs").textContent='每种策略 '+d.runs+' 次　/　'+(m?'放置点从 +28 mm 改为 −16 mm':'放置点固定为 +28 mm');
+ const card=(t,v,u,n)=>'<article>'+t+'<b>'+f(v,1)+u+'</b><small>'+n+'</small></article>';
+ $("cards").innerHTML=card("D 对 A　节省总时间",a.elapsed_ms-d.elapsed_ms," ms","占 A 整条任务的 "+f((1-d.elapsed_ms/a.elapsed_ms)*100,1)+"%")+card("D 对 B　缩短启动准备",b.start_ms-d.start_ms," ms","B 和 D 使用相同的轨迹去重策略")+card("D 对 C　后台求解 CPU 时间减少",(1-d.plan_cpu_ms/c.plan_cpu_ms)*100,"%","C 和 D 都只提前一步");
+ const table=(id,h,vals)=>{$(id).innerHTML='<table><thead><tr><th>策略</th>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead>'+rows.map((r,i)=>'<tr><td>'+names[i]+'</td>'+vals(r).map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'};
+ table("latency",["启动均值 ms","途中等待均值 ms","总耗时均值 s","动作通过"],r=>[f(r.start_ms),f(r.wait_ms),f(r.elapsed_ms/1000,3),r.passed+" / "+r.runs]);
+ table("resources",["每轮求解数","每轮有效复用数","失效次数合计","后台 CPU 均值 ms","主进程＋求解 CPU 均值 ms","路径峰值 KiB"],r=>[r.calls,r.valid_hits,r.discarded,f(r.plan_cpu_ms),f(r.cpu_ms),f(r.peak_kib)]);
+ table("control",["控制间隔 P99 ms","最长间隔 ms","超过 10 ms 次数","最大落点偏差 mm"],r=>[f(r.p99_ms),f(r.max_gap_ms),r.over10,f(r.max_landing_mm,3)]);
+ $('round').innerHTML=Array.from({length:d.runs},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' 轮</option>').join('');draw();
+}
+function draw(){
+ const data=raw.filter(r=>+r.change===moving&&r.rep==+$('round').value);
+ const span=Math.max(13000,...data.map(r=>r.elapsed_ms+100));
+ const x=t=>48+960*t/span;
+ let svg='<svg viewBox="0 0 1040 212">';
+ for(let i=0;i*1000<span;i+=2)svg+='<text x="'+x(i*1000)+'" y="201">'+i+' s</text><path d="M'+x(i*1000)+' 7v169" stroke="#dae5eb"/>';
+ data.forEach((r,i)=>{
+  let y=16+i*43;svg+='<text x="12" y="'+(y+12)+'">'+r.mode+'</text>';
+  function bar(a,b,c,height=17){svg+='<rect rx="2" x="'+x(a)+'" y="'+y+'" width="'+Math.max(0,x(b)-x(a))+'" height="'+height+'" fill="'+c+'"><title>'+f(a)+' – '+f(b)+' ms</title></rect>'}
+  bar(0,r.elapsed_ms,'#e2ebf0');bar(0,r.start_ms,'#5083bd');
+  r.jobs.filter(j=>j.start_ms>=r.start_ms).forEach(j=>bar(j.start_ms,j.end_ms,'#119783'));
+  r.trace.filter(q=>q.op=='move').forEach((q,k)=>bar(q.t_ms-r.waits[k],q.t_ms,'#de762e'));
+  if(moving){let t=r.trace.find(e=>e.op=='target_changed').t_ms;bar(t,t+22,'#af4885',25)}
+ });
+ $('timeline').innerHTML=svg+'</svg>';
+ const t=data[3];$('note').textContent=moving?'第 '+(t.rep+1)+' 轮 D 组在收到变更后用 '+f(t.jobs.at(-1).end_ms-t.jobs.at(-1).submit_ms)+' ms 生成新路径。执行时核对目标版本，实际落点 Y 为 '+t.actual_y_mm+' mm。':'D 组左右检查位的路径在前段动作期间完成。中心位与最终放置点沿用本任务已生成的轨迹。';
+}
+choose(1);
+</script></body></html>

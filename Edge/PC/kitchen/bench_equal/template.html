@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EdgeHarness · Orin 实测回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1421;color:#eff5fe;font:16px/1.65 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1000px;margin:auto;padding:4vw}small,p{color:#aec0d6}small{letter-spacing:1px}h1{font-size:clamp(23px,4vw,36px);margin:10px 0}h2{font-size:21px;margin:30px 0 6px}.box{padding:22px;background:#142336;border:1px solid #243b53;border-radius:16px;margin:20px 0}button,select{background:#223850;color:white;font:inherit;padding:6px 14px;border:0;border-radius:7px;cursor:pointer}button{background:#66e3cb;color:#082f2d;font-weight:bold}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#clock{margin-left:auto}input{width:100%;accent-color:#63d8c4}section{margin:22px 0}.bar{display:flex;overflow:hidden;height:40px;border-radius:6px;background:#0c1928;margin-top:8px}.seg{border-right:2px solid #142336;background:linear-gradient(90deg,var(--c) var(--p),#29405a var(--p));display:grid;place-items:center;color:white;text-shadow:0 1px 3px #000;font-weight:bold}.row{display:flex;justify-content:space-between}b{color:#6ce3cb}table{width:100%;border-collapse:collapse;text-align:right}td,th{padding:10px 5px;border-bottom:1px solid #29405a}td:first-child,th:first-child{text-align:left}th{color:#a9bed5}p{font-size:14px}#headline{font-size:19px}summary{cursor:pointer} @media(max-width:550px){body{font-size:13px}.box{padding:12px}}
+</style><main>
+<small>EDGEHARNESS　 /　 JETSON AGX ORIN　 /　 QWEN3.5-9B</small>
+<h1>连续 6 条指令，多久能全部返回？</h1>
+<p>实测数据回放 · 每条 512 个输入 Token，输出 1 个 A/B 动作 Token。前一条返回后立即提交下一条，计入每轮首次建立缓存的成本。两组先后实测，在此按共同起点展示。</p>
+<div class="box"><header><button id="play">重新播放</button><select id="mode"><option value="-1">公共前缀 · 4 轮均值</option><option value="0">公共前缀 · 第 1 轮</option><option value="1">公共前缀 · 第 2 轮</option><option value="2">公共前缀 · 第 3 轮</option><option value="3">公共前缀 · 第 4 轮</option><option value="4">反例 · 前缀每次变化</option></select><span id="clock"></span></header>
+<div id="bars"></div><input id="seek" type="range" min="0" step="1"><div id="headline"></div><p id="note"></p></div>
+<h2>第二组实验　相同输出长度下的资源竞争</h2>
+<p>回放相同 300 帧厨房画面，每 40 ms 一帧。同时在 0.2、0.4、0.6 秒提交语言和语音请求。X、F 各两轮，顺序 X → F → F → X。两组均保留前缀缓存、均输出 32 个 Token。F 额外启用资源许可、动态预填充分块、共享读帧和候选输出头。</p>
+<table><thead><tr><th>指标</th><th>X 独立线程</th><th>F 统一调度</th></tr></thead><tbody id="stats"></tbody></table>
+<p id="check"></p>
+<details><summary>计时与适用范围</summary><p>第一组固定使用 32 Token 的预填充分块，同一模型进程完成预热。基线每次重算，优化组开启资源池和 416 Token 常驻前缀复用。条形长度按请求提交到结果返回的实测时长累加，不含模型加载和机器人动作。反例在前缀第 101 个 Token 改变内容，使缓存无法命中。第二组的视觉 P99 从计划到帧时刻计算至检测结束，语言排空从首请求发送算到第三条完成。两组负载不同，不能跨组计算加速比。</p></details>
+</main><script>
+const data=DATA_JSON, $=id=>document.getElementById(id), f=x=>(x/1000).toFixed(3)+' s';
+let token=0;
+function render(){
+let r=+$('mode').value, times=[0,1].map(k=>r<0?data[k].rows[0].map((_,i)=>data[k].rows.slice(0,4).reduce((a,b)=>a+b[i]/4,0)):data[k].rows[r]), total=times.map(t=>t.reduce((a,b)=>a+b)),max=Math.max(...total);
+$('seek').max=Math.ceil(max);
+$('bars').innerHTML=times.map((t,j)=>'<section><div class="row"><span>'+['基线 · 全量重算','Harness · 前缀复用'][j]+'</span><span id="label'+j+'"></span></div><div class="bar">'+t.map((x,i)=>'<div id="b'+j+i+'" class="seg" style="--c:'+['#c88432','#118b79'][j]+';width:'+100*x/max+'%">'+(i+1)+'</div>').join('')+'</div></section>').join('');
+$('headline').innerHTML='6 条累计　'+f(total[0])+' → <b>'+f(total[1])+'</b>　吞吐倍率 <b>'+(total[0]/total[1]).toFixed(2)+'×</b>';
+$('note').textContent=r===4?'六次均未命中。维护缓存有开销，本轮优化组略慢。':'第 1 条两组都需要计算完整上下文，后 5 条每次可复用 416 个 Token。';
+function draw(t){
+ $('clock').textContent=f(t);$('seek').value=t;
+ times.forEach((a,j)=>{let left=t,n=0;a.forEach((x,i)=>{let v=Math.min(100,Math.max(0,left/x*100));$('b'+j+i).style.setProperty('--p',v+'%');left-=x;if(left>=-0.001)n++});$('label'+j).textContent=n+' / 6　'+f(Math.min(t,total[j]))})
+}
+$('seek').oninput=()=>{token++;draw(+$('seek').value)};
+let start=performance.now(),id=++token;function tick(t){if(id!==token)return;draw(Math.min(max,Math.max(0,t-start)));if(t-start<max)requestAnimationFrame(tick)}requestAnimationFrame(tick)
+}
+$('mode').onchange=$('play').onclick=render;render();
+$('stats').innerHTML=[['vision','视觉 P99 · ms'],['miss','超出 40 ms 的帧数 / 600'],['first','首动作均值（含排队）· ms'],['drain','三条语言请求排空 · ms'],['asr','语音请求均值 · ms'],['copy','额外帧复制合计 · MB']].map(([k,s])=>'<tr><td>'+s+'</td>'+['X','F'].map(m=>'<td>'+data[m][k].toFixed(k==='miss'?0:2)+'</td>').join('')+'</tr>').join('');
+$('check').textContent='配对一致性　动作 '+data.choice+'/6　完整生成序列 '+data.tokens+'/6　视觉标签 '+data.label+'/600　语音文本 '+data.text+'/6';
+</script></html>

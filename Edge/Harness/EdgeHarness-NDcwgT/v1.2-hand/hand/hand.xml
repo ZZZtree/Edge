@@ -1,0 +1,98 @@
+<mujoco model="Dex5">
+  <compiler angle="radian" />
+  <option gravity="0 0 -9.81" timestep=".002" integrator="implicitfast" cone="elliptic" iterations="40" impratio="5" />
+  <default>
+    <geom friction="1.1 0.005 0.001" condim="4" solref=".006 1" solimp=".95 .99 .001" />
+  </default>
+  <worldbody>
+    <geom type="plane" size=".7 .4 .01" name="belt" friction=".001 .001 .001" contype="1" conaffinity="6" />
+    <body name="palm" pos="0 0 .146">
+      <joint name="x" type="slide" axis="1 0 0" damping="0.2" armature=".03" />
+      <joint name="z" type="slide" axis="0 0 1" damping="0.2" armature=".03" />
+      <geom type="box" size=".043 .046 .011" mass=".27" contype="2" conaffinity="5" />
+      <body name="f0_0" pos="-0.029 0.044 -.006">
+        <joint name="f0_0" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+        <geom type="capsule" fromto="0 0 0 0 0 -0.031" size=".0076" mass=".009" contype="2" conaffinity="5" />
+        <body name="f0_1" pos="0 0 -0.031">
+          <joint name="f0_1" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+          <geom type="capsule" fromto="0 0 0 0 0 -0.026" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          <body name="f0_2" pos="0 0 -0.026">
+            <joint name="f0_2" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+            <geom type="capsule" fromto="0 0 0 0 0 -0.022" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          </body>
+        </body>
+      </body>
+      <body name="f1_0" pos="-0.0095 0.044 -.006">
+        <joint name="f1_0" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+        <geom type="capsule" fromto="0 0 0 0 0 -0.031" size=".0076" mass=".009" contype="2" conaffinity="5" />
+        <body name="f1_1" pos="0 0 -0.031">
+          <joint name="f1_1" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+          <geom type="capsule" fromto="0 0 0 0 0 -0.026" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          <body name="f1_2" pos="0 0 -0.026">
+            <joint name="f1_2" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+            <geom type="capsule" fromto="0 0 0 0 0 -0.022" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          </body>
+        </body>
+      </body>
+      <body name="f2_0" pos="0.0095 0.044 -.006">
+        <joint name="f2_0" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+        <geom type="capsule" fromto="0 0 0 0 0 -0.031" size=".0076" mass=".009" contype="2" conaffinity="5" />
+        <body name="f2_1" pos="0 0 -0.031">
+          <joint name="f2_1" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+          <geom type="capsule" fromto="0 0 0 0 0 -0.026" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          <body name="f2_2" pos="0 0 -0.026">
+            <joint name="f2_2" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+            <geom type="capsule" fromto="0 0 0 0 0 -0.022" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          </body>
+        </body>
+      </body>
+      <body name="f3_0" pos="0.029 0.044 -.006">
+        <joint name="f3_0" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+        <geom type="capsule" fromto="0 0 0 0 0 -0.031" size=".0076" mass=".009" contype="2" conaffinity="5" />
+        <body name="f3_1" pos="0 0 -0.031">
+          <joint name="f3_1" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+          <geom type="capsule" fromto="0 0 0 0 0 -0.026" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          <body name="f3_2" pos="0 0 -0.026">
+            <joint name="f3_2" type="hinge" axis="-1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+            <geom type="capsule" fromto="0 0 0 0 0 -0.022" size=".0076" mass=".009" contype="2" conaffinity="5" />
+          </body>
+        </body>
+      </body>
+      <body name="f4_0" pos="0 -0.044 -.006">
+        <joint name="f4_0" type="hinge" axis="1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+        <geom type="capsule" fromto="0 0 0 0 0 -0.031" size=".010" mass=".016" contype="2" conaffinity="5" />
+        <body name="f4_1" pos="0 0 -0.031">
+          <joint name="f4_1" type="hinge" axis="1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+          <geom type="capsule" fromto="0 0 0 0 0 -0.026" size=".010" mass=".016" contype="2" conaffinity="5" />
+          <body name="f4_2" pos="0 0 -0.026">
+            <joint name="f4_2" type="hinge" axis="1 0 0" range="-.55 1.4" armature=".00008" damping=".012" />
+            <geom type="capsule" fromto="0 0 0 0 0 -0.022" size=".010" mass=".016" contype="2" conaffinity="5" />
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="cube" pos="-.115 0 .028">
+      <freejoint />
+      <geom name="item" type="box" size=".036 .025 .028" mass=".072" contype="4" conaffinity="3" friction=".001 .001 .001" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="x" joint="x" kp="1800" kv="55" forcerange="-35 35" />
+    <position name="z" joint="z" kp="2200" kv="62" forcerange="-35 35" />
+    <position name="f0_0" joint="f0_0" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f0_1" joint="f0_1" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f0_2" joint="f0_2" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f1_0" joint="f1_0" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f1_1" joint="f1_1" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f1_2" joint="f1_2" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f2_0" joint="f2_0" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f2_1" joint="f2_1" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f2_2" joint="f2_2" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f3_0" joint="f3_0" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f3_1" joint="f3_1" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f3_2" joint="f3_2" kp="1.35" kv="0.023" forcerange="-0.24 0.24" />
+    <position name="f4_0" joint="f4_0" kp="6.75" kv="0.051429563482495166" forcerange="-1.2 1.2" />
+    <position name="f4_1" joint="f4_1" kp="6.75" kv="0.051429563482495166" forcerange="-1.2 1.2" />
+    <position name="f4_2" joint="f4_2" kp="6.75" kv="0.051429563482495166" forcerange="-1.2 1.2" />
+  </actuator>
+</mujoco>

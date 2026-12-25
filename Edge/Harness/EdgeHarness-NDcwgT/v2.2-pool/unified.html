@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EdgeHarness · Orin 联合验证</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f7;color:#152f43;margin:0;font:15px/1.65 "Microsoft YaHei",sans-serif}main{max-width:1130px;margin:auto;padding:30px 22px 65px}header{padding:24px 30px;border-radius:16px;background:#102d43;color:white}header p{color:#cce0e6;margin:5px 0}b.eyebrow{font:600 12px monospace;letter-spacing:2px;color:#7de0cf}h1{font-size:29px;margin:6px 0 0}h2{font-size:19px;margin:5px 0 8px}h3{margin:0 0 10px;font-size:15px}nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}button{cursor:pointer;font:inherit;background:white;border:1px solid #c9d3de;color:#29495c;padding:7px 16px;border-radius:20px}button[aria-pressed=true]{background:#086d69;border-color:#086d69;color:white}section,article{background:white;border-radius:14px;padding:18px 22px;margin:14px 0;overflow:auto;border:1px solid #dde4ea}p{margin:8px 0}#hint,small,.muted{color:#4c6577}#charts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}article{margin-bottom:0;padding:15px 18px}.bar{display:grid;grid-template-columns:17px 1fr 62px;align-items:center;gap:8px;font:14px/2.05 Consolas,monospace}.bar strong{text-align:right}.bar em{display:block;height:10px;background:var(--c);border-radius:3px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}td,th{padding:6px 12px;text-align:right;border-bottom:1px solid #e5ecf0}th{background:#eaf0f5;color:#40556b}td:first-child,th:first-child{text-align:left}tbody tr:hover{background:#f0faf9}.bad{color:#af351a;font-weight:bold}summary{cursor:pointer;font-weight:600;margin-top:12px}#route{color:#304b5d}#route b{color:#08736b}#intent td:nth-child(2){text-align:left}details{overflow:auto}footer{color:#53697c;font-size:13px}@media(max-width:760px){#charts{grid-template-columns:1fr}main{padding:14px 10px}header{padding:16px}h1{font-size:23px}section{padding:14px}article{margin-top:0}}
+</style>
+<main>
+<header><b class="eyebrow">EDGEHARNESS &nbsp; / &nbsp; JETSON ORIN &nbsp; / &nbsp; MUJOCO</b>
+<h1>双手搬运中的多模型调度</h1><p>同一台 Orin 实测 · 每轮 12 秒 · 200 Hz 控制目标 · 300 帧 RGB · 3 次动作选择</p></header>
+<nav id="nav"></nav>
+<div id="hint"></div>
+<div id="charts"></div>
+<section><h2>任务与时延</h2>
+<p id="diff"></p>
+<p id="route"></p>
+<div id="stats"></div>
+<p class="muted">动作等待时间从指令发出计到首个候选确定。请求结束还包含后台生成。视觉耗时从计划到帧计到 YOLOX 完成。控制间隔取连续两次循环开始的墙钟差。</p>
+<details><summary>展开每轮分块与动作记录</summary><div id="runs"></div></details></section>
+<section><h2>资源与数据流</h2><div id="resource"></div>
+<p class="muted">tegrastats 统计每轮前 12 秒的整机负载。EMC 为采样占用率，RAM 为整机统一内存峰值。复制量仅统计 RGB 共享帧到推理输入缓冲的额外 memcpy。资源凭证数反映调度记录，不等于物理核心数。</p></section>
+<section><h2>独立指令测试 · 12 对相反要求</h2><p id="summary"></p>
+<p class="muted">单独运行 Qwen，同一个前缀下仅更换中文指令。A 对应左侧或放下，B 对应右侧或保持。只有一对中的两句都正确才算整对通过。此项不驱动仿真。</p>
+<details><summary>查看 24 条原句与输出</summary><div id="intent"></div></details></section>
+<section><h2>怎样读这组数据</h2>
+<p><b>X 对照</b>　每路独立线程、固定 32 Token 分块、一次额外 RGB 复制、全词表打分。已启用异步渲染、KV 复用与中间输出跳过。</p>
+<p><b>F 等量集成</b>　统一资源池、按相机时间表切分公共前缀、共享帧映射、A/B 候选输出层。X 与 F 每次都生成 32 个 Token。</p>
+<p><b>G 动作即停</b>　沿用 F，动作确定后立即结束。每次保留 1 个 Token。三组的首个动作均在 A/B 二选一。</p>
+<p>每个场景每组重复两次，按相反顺序执行。基础与低摩擦场景在启动阶段有 625 ms 帧间隙。固定频率及抖动场景没有这个长间隙。公共前缀共 416 Token，每条指令后缀固定为 3 × 32 Token。</p>
+<p>落点 x 误差由平面距离和 y 误差反推，仅取近似值。10 mm 是事后敏感性分析。原成功要求三次选择正确、双手保持接触、五个途经点误差小于 10 mm、横向误差小于 20 mm、高度偏差不超过 15 mm、落点偏差小于 25 mm、落地高度误差小于 5 mm 且已松开。</p>
+</section>
+<footer>受限仿真 · 红块颜色定位与反馈，IK 执行预设路线。YOLOX-S 和 Vosk 提供并发负载。没有进行自由轨迹生成、开放词汇抓取或真机测试。分位数按当前选中的全部样本计算，小样本结果用于工程筛选。</footer></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),names={transfer:'泛化合计',base:'基础搬运',reverse:'反向巡检',slip:'低摩擦',jitter:'到帧抖动'};
+function table(id,labels,rows){
+ $(id).innerHTML='<table><thead><tr>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+}
+function show(key){
+ const a=data.rows.filter(r=>r.scenario===key), raw=data.details.filter(r=>key==='transfer'?r.scenario!=='base':r.scenario===key);
+ for(let b of $('nav').children)b.setAttribute('aria-pressed',b.value===key);
+ $('hint').textContent={base:'居中 · 抬高 50 mm · 摩擦系数 1.00 · 启动有空窗',reverse:'初始偏左 22 mm · 抬高 60 mm · 摩擦降至 0.65 · 连续 25 Hz',slip:'初始偏右 26 mm · 抬高 70 mm · 摩擦降至 0.45 · 启动有空窗',jitter:'初始偏左 22 mm · 抬高 65 mm · 摩擦降至 0.65 · 帧间隔按固定序列波动',transfer:'3 种扰动场景合并，每组 6 轮。点击上方场景查看单项表现。'}[key]
+ $('charts').innerHTML=[['prime','公共前缀计算均值 · ms'],['vision','视觉端到端 P99 · ms'],['retire','语言请求结束均值 · ms']].map(([k,title])=>'<article><h3>'+title+'</h3>'+a.map((r,i)=>'<div class="bar">'+r.mode+'<em style="--c:'+['#7c91ae','#2673b1','#098471'][i]+';width:'+r[k]*100/Math.max(...a.map(s=>s[k]))+'%"></em><strong>'+r[k].toFixed(1)+'</strong></div>').join('')+'</article>').join('');
+ const [x,f,g]=a;
+ const delta=(m,n)=>((n/m-1)*100>=0?'+':'')+((n/m-1)*100).toFixed(1)+'%';
+ $('diff').textContent='在相同输出长度下，F 相对 X 的前缀计算耗时变化为 '+delta(x.prime,f.prime)+'，视觉 P99 变化为 '+delta(x.vision,f.vision)+'，动作等待时间变化为 '+delta(x.ttft,f.ttft)+'。启用动作即停后，G 相对 F 每条请求少占用约 '+((f.post-g.post)/1000).toFixed(2)+' 秒的后台生成时间。';
+ const c=data.tasks.find(c=>c.name===key)
+ $('route').innerHTML=c?'<b>'+c.expected+'</b>　'+c.prompts.join(' → '):'三组共 '+raw.length+' 次仿真。每次持物途中更新最后一个落点，原计划失效后重新求解。';
+ let def=[['完成次数',r=>r.ok+' / '+r.runs],['动作选择正确',r=>r.correct+' / '+3*r.runs],['落点平均误差 · mm','landing'],['落点 |Δx| 估计均值 · mm','dx'],['落点 |Δy| 均值 · mm','dy'],['事后将落点收紧至 10 mm',r=>r.strict+' / '+r.runs],['最大高度偏差 · mm','height'],['前缀就绪时间，含等待 · ms','ready'],['动作等待均值 · ms','ttft'],['动作等待最大值 · ms','max_ttft'],['错过动作执行时刻 · 次','gate_miss'],['动作确定至请求结束 · ms','post'],['视觉超过 40 ms',r=>r.miss+' / '+r.frames+' ('+r.rate.toFixed(2)+'%)'],['前 40 帧 P99 · ms','first40'],['后 260 帧 P99 · ms','rest'],['语音识别均值 · ms','voice'],['控制间隔 P99 · ms','gap'],['控制间隔最大值 · ms','worst'],['控制启动迟到超过 5 ms · 次','late']];
+ const draw=(id,rows)=>table(id,['指标','X · 对照','F · 等量集成','G · 动作即停'],rows.map(([k,v])=>[k,...a.map(r=>typeof v==='function'?v(r):r[v])]));
+ draw('stats',def);
+ draw('resource',[['CPU 均值 · %','cpu'],['GPU 均值 · %','gpu'],['EMC 均值 · %','emc'],['RAM 峰值 · MB','ram'],['采样数','samples'],['每轮额外复制 · MB','copies'],['归还凭证总数','leases'],['资源冲突计数','contended'],['与 X 轨迹哈希相同 · 轮','same_path'],['与 X 视觉首类不同 · 帧','labels'],['与 X 输出序列完全相同 · 次',r=>r.mode==='G'?'长度不同':r.same_text+' / '+3*r.runs]]);
+ table('runs',['场景','轮次','预期','实际','误差 mm','前缀分块','视觉 P99','超时帧'],raw.map(r=>[names[r.scenario],r.trial,r.expected,r.actual,r.landing,r.chunks,r.vision,r.miss]));
+}
+for(const [key,label] of Object.entries(names)){let b=document.createElement('button');b.value=key;b.textContent=label;b.onclick=()=>show(key);$('nav').append(b)}
+show('transfer')
+const p=data.pairs,score=k=>p.filter(r=>r[2]===r[k]).length+' / 24 句，'+p.filter((r,i)=>i%2===0&&r[2]===r[k]&&p[i+1][2]===p[i+1][k]).length+' / 12 对';
+$('summary').textContent='全词表 '+score(3)+'。候选层 '+score(4)+'。两种输出层分歧 '+p.filter(r=>r[3]!==r[4]).length+' 句。'
+table('intent',['类别','指令','预期','全词表','候选层','候选 A−B 分差'],p.map(r=>r.map((v,i)=>(i===3||i===4)&&v!==r[2]?'<b class="bad">'+v+'</b>':v)));
+</script></html>

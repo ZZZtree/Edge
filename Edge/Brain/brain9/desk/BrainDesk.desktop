@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BrainDesk 多物体抓取仿真
+Exec=/home/rock/portable/brain9/desk/start.sh
+Path=/home/rock/portable
+Icon=/home/rock/portable/brain9/desk/desk.png
+Terminal=false
+Categories=Science;Robotics;

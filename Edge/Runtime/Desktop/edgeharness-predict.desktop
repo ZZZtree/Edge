@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=EdgeHarness 预测实验台 1.6
+Comment=Qwen 3.5 9B · MuJoCo 桌面机械臂仿真
+Exec="/home/rock/EdgeHarness-NDcwgT/v1.6-lab/start.sh"
+Path=/home/rock/EdgeHarness-NDcwgT/v1.6-lab
+Icon=/home/rock/EdgeHarness-NDcwgT/v1.6-lab/logo.svg
+Terminal=false
+StartupWMClass=EdgeLab
+Categories=Science;Robotics;

@@ -1,0 +1,57 @@
+#pragma once
+#include "common.hpp"
+struct Language {
+  llama_model* model;
+  llama_context* ctx;
+  vector<llama_token> prompt;
+  int vocab;
+  Language(const Language&) = delete;
+  Language(const char* path, const string& command, int label) {
+    llama_backend_init();
+    auto mp = llama_model_default_params();
+    mp.n_gpu_layers = 99;
+    model = llama_model_load_from_file(path, mp);
+    check(model, "GGUF load");
+    auto cp = llama_context_default_params();
+    cp.n_ctx = 1024;
+    cp.n_batch = 512;
+    cp.n_ubatch = 512;
+    cp.n_threads = 4;
+    cp.n_threads_batch = 4;
+    ctx = llama_init_from_model(model, cp);
+    check(ctx, "llama context");
+    auto v = llama_model_get_vocab(model);
+    vocab = llama_vocab_n_tokens(v);
+    string s;
+    for (int i = 0; i < 48; i++)
+      s += "Frame " + to_string(i) +
+           ": waiting for a new instruction. The last observed COCO class "
+           "index is " +
+           to_string(label) + ".\n";
+    s += "User: " + command +
+         "\nReply in Chinese with one possible next step.\nAssistant:";
+    prompt.resize(4096);
+    int n = llama_tokenize(v, s.data(), s.size(), prompt.data(), prompt.size(),
+                           true, false);
+    check(n >= 512, "prompt length");
+    prompt.resize(n);
+    prompt.erase(prompt.begin(), prompt.end() - 512);
+  }
+  void step(llama_token* tokens, int count) {
+    check(llama_decode(ctx, llama_batch_get_one(tokens, count)) == 0,
+          "llama_decode");
+    llama_synchronize(ctx);
+  }
+  int next() {
+    auto p = llama_get_logits_ith(ctx, -1);
+    check(p, "logits");
+    int id = max_element(p, p + vocab) - p;
+    check(isfinite(p[id]), "nonfinite logits");
+    return id;
+  }
+  ~Language() {
+    llama_free(ctx);
+    llama_model_free(model);
+    llama_backend_free();
+  }
+};

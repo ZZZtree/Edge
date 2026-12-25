@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orin · Qwen Prefill 分析</title>
+<style>body{background:#eff4f6;color:#173449;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}header{background:#102d44;color:white;padding:24px 4%}header div,main{max-width:1100px;margin:auto}header b{letter-spacing:2px;color:#77dccc}h1{font-size:clamp(23px,3vw,34px);margin:7px 0}main{padding:10px 3% 34px}section{background:white;border-radius:13px;border:1px solid #dae6eb;padding:17px 19px;margin:14px 0}h2{font-size:19px;margin:0 0 10px}p{color:#50667b;margin:9px 0 0;font-size:14px}select{float:right;color:#096960;background:#e1f3f0;border:none;padding:5px;font:inherit;border-radius:6px}.scroll{overflow-x:auto}table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px}td,th{padding:8px 6px;border-bottom:1px solid #dce4eb;text-align:right}th{background:#f3f6f9}td:first-child,th:first-child{text-align:left;font-weight:bold}tbody tr:hover{background:#f1faf7}.strip{display:flex;overflow:hidden;border-radius:5px;margin-bottom:8px;height:25px}.legend{display:flex;gap:8px 28px;flex-wrap:wrap;font-size:14px}i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:3px}#note{color:#08736a;font-size:16px}summary{cursor:pointer;margin:12px 0}</style>
+<body><header><div><b>EDGEHARNESS　/　JETSON AGX ORIN</b><h1>Qwen3.5-9B 的 Prefill 时间花在哪里？</h1>Q4_K_M　·　llama.cpp　·　Nsight Systems 算子跟踪与无跟踪计时</div></header>
+<main><section><select id="size" onchange="draw()"><option>32</option><option>96</option><option>1</option></select><h2>单个计算块　/　CUDA 时间分布</h2><div id="bars"></div><p>下拉切换每次调用处理的 token 数。每种配置各跟踪一次，输入为同一固定文本中的连续片段。1 token 为单步对照。各色块为对应内核在调用总时长中的占比，其他项包含其余算子与调度间隙。</p><p>图中计时用于定位瓶颈。调度开销与 GPU 执行会重叠，主机等待 GPU 的时间不能再加一次。</p></section>
+<section><h2>相同 512 token 输入　/　无视觉并发，四次均值</h2><div class="scroll" id="steps"></div><p>优化版让中间块只更新模型状态，最后一块保留完整词表分数。512 整段没有可省的中间输出，差异反映计时波动。96 分块的末块为 32。单块时长只统计中间块，整段时长累计所有同步推理调用。</p></section>
+<section><h2>Marvin 搬运实测　/　相机 25 Hz，模型并发</h2><div class="scroll" id="full"></div><p id="note"></p>
+<p>每组 3 轮，每轮 300 帧、3 条指令、3 次 Vosk。416 个公共 token 在指令到达前按 32 分块，三个指令各有 96 个新 token，每轮实算 704 个。每条生成 32 个 token，首个 token 在动作候选中选择。平均首 token 响应含排队，前置计算另列。</p>
+<p>E 保持旧策略，每块都返回词表分数。I 保持块长，跳过公共前缀与指令中间块的词表打分。J 在 I 的基础上把每条指令的 96 个新 token 一次提交。三种策略均保留分块边界同步。</p>
+<details open><summary>动作、输出一致性及控制间隔</summary><div class="scroll" id="dec"></div><p>生成序列逐次与 E 组的同轮同指令比较，包括首个动作 token 和其后 31 个 token。动作通过还要求双侧接触、落点、松手和目标改址检查通过。样本是固定指令，不能据此推断开放生成质量。</p></details></section></main>
+<script>
+const [k,c,m]=/*DATA*/;
+const $=id=>document.getElementById(id),f=(x,n=2)=>x==null?'—':x.toFixed(n);
+function draw(){
+ $('bars').innerHTML=k.filter(r=>r.tokens===+$('size').value).map(r=>{
+ const values=[r.mmq_ms,r.mmvq_ms,r.gdn_ms,r.concat_ms,r.wall_ms-r.mmq_ms-r.mmvq_ms-r.gdn_ms-r.concat_ms],names=['量化矩阵乘法',r.tokens===1?'量化矩阵向量乘法':'词表输出投影','门控 DeltaNet','张量拼接','其他'],colors=['#197e77','#d98434','#4877b2','#8b69b1','#b5c2ce'];
+ return '<p>'+(r.variant==='baseline'?'原版':r.tokens===1?'单步复测':'跳过打分')+'　'+f(r.wall_ms)+' ms　·　'+r.kernels+' 次内核执行</p><div class="strip">'+values.map((v,i)=>'<div style="width:'+100*v/r.wall_ms+'%;background:'+colors[i]+'"></div>').join('')+'</div><div class="legend">'+values.map((v,i)=>'<span><i style="background:'+colors[i]+'"></i>'+names[i]+' '+f(v,1)+' ms</span>').join('')+'</div>'
+ }).join('');
+}
+function table(id,headers,rows){$(id).innerHTML='<table><thead><tr>'+headers.split('|').map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+draw();
+table('steps','分块|中间块原版 ms|优化后 ms|整段原版 ms|优化后 ms|优化后 ms/token|整段降幅',c.filter(r=>!r.skip).map((r,i)=>{let o=c[2*i+1];return [r.n,f(r.step),f(o.step),f(r.total),f(o.total),f(o.per_token,3),f(100*(1-o.total/r.total),1)+'%']}));
+const label=['E　原版','I　跳过中间打分','J　再合并指令尾部'];
+table('full','策略|公共前缀 ms|单条新输入 ms|实算 ms/token|首 token ms|视觉 P99 ms|超 40 ms 帧',m.map((r,i)=>[label[i],f(r.prefix_sum),f(r.suffix_sum),f(r.ms_token,3),f(r.ttft),f(r.v99),r.vlate+' / '+r.frames]));
+table('dec','策略|控制 P99 ms|最长间隔 ms|动作选择相同|完整序列相同|搬运通过',m.map((r,i)=>[label[i],f(r.c99),f(r.cmax),r.choices+' / 9',r.sequences+' / 9',r.success+' / 3']));
+$('note').textContent='每轮 Prefill 同步计算总耗时依次为 '+m.map(r=>f(r.step_sum,1)).join('、')+' ms。';
+</script></body></html>
