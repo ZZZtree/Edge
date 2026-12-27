@@ -121,6 +121,7 @@ class Lab(Window):
                 label("BrainDesk   /   六物体随机测试", "title"),
                 label("MotionRuntime  ·  MuJoCo", "muted"),
                 None,
+                btn("双臂协作", lambda: C.QProcess.startDetached("/home/rock/Edge/DualRuntime/dualloop/open_dual.sh", [])),
                 self.status,
                 self.camera_select,
             )

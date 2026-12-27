@@ -49,6 +49,7 @@ class Window(W.QWidget):
                 label("BrainDesk   /   桌面收纳", "title"),
                 label("Orin  ·  Qwen3.5-9B  ·  MuJoCo", "muted"),
                 None,
+                btn("双臂协作", lambda: C.QProcess.startDetached("/home/rock/Edge/DualRuntime/dualloop/open_dual.sh", [])),
                 self.status,
                 self.top,
             )

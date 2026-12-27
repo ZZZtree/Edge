@@ -1,0 +1,36 @@
+from cups import *
+def game(m,r,n,kind,g,j,steps,moves):
+ rng=np.random.default_rng(20260104+g*100+j)
+ start=j%n;xy=slots(n);d=mj.MjData(m)
+ im=draw(m,d,r,xy+[0,.13],xy[start]);a=centers(im)
+ u=np.where((im[:,:,0]>140)&(im[:,:,1]<90)&(im[:,:,2]<90))[1].mean()
+ assert len(a)==n and np.isfinite(u)
+ seen=int(np.argmin(abs(np.sort(a[:,0])-u)))
+ track=None;lost=False;prev=np.arange(n);events=[];truth=[];peak=0
+ def frame(pos,black=False):
+  nonlocal track,lost,peak
+  im=draw(m,d,r,pos,pos[start])
+  if black:im[:]=0
+  z=centers(im)
+  if len(z)!=n:lost=True;return
+  if track is None:track=z[z[:,0].argsort()]
+  else:
+   dist=np.linalg.norm(track[:,None,:]-z[None,:,:],axis=2)
+   l,h=linear_sum_assignment(dist);peak=max(peak,dist[l,h].max());track=z[h]
+ frame(xy)
+ for k in range(moves):
+  i,h=sorted(rng.choice(n,2,replace=False));p,q=xy[:,0].argsort()[[i,h]]
+  truth.append([int(i+1),int(h+1)])
+  end=xy.copy();end[[p,q]]=xy[[q,p]]
+  for t in range(1,steps+1):
+   v=t/steps;z=xy+(end-xy)*(.5-.5*np.cos(np.pi*v));z[[p,q],1]=[.143*np.sin(np.pi*v),-.143*np.sin(np.pi*v)]
+   frame(z,g==4 and k==1 and t<steps)
+  xy=end
+  order=track[:,0].argsort();events.append((np.flatnonzero(prev!=order)+1).tolist());prev=order
+ return dict(group=['3cup','5cup','box','fast','hidden'][g],j=j,n=n,kind=kind,start=start+1,seen=seen+1,order=(order+1).tolist(),events=events,truth=truth,correct=int(np.argsort(xy[:,0]).tolist().index(start)+1),lost=lost,peak=round(float(peak),2),pixels=np.sort(track[:,0]).tolist())
+with open(C/'games.jsonl','w') as f:
+ for g,(n,kind,steps,count) in enumerate([(3,'cup',12,9),(5,'cup',20,5),(3,'box',12,6),(3,'cup',4,6),(3,'cup',10,3)]):
+  m=model(n,kind)
+  with mj.Renderer(m,width=384,height=256) as r:
+   for j in range(count):
+    x=game(m,r,n,kind,g,j,steps,4+j%6);print(g,j,x['lost'],x['order'].index(x['seen'])+1,x['correct'],x['peak']);print(json.dumps(x),file=f,flush=True)

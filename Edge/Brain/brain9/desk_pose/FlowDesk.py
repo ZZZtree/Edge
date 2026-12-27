@@ -602,6 +602,7 @@ class Window(W.QWidget):
                 label("BrainDesk", "title"),
                 label("  /  Marvin 右臂    ·    MuJoCo  仿真", "muted"),
                 None,
+                btn("双臂协作", lambda: C.QProcess.startDetached("/home/rock/Edge/DualRuntime/dualloop/open_dual.sh", [])),
                 self.status,
                 self.top,
             )

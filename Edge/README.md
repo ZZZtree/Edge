@@ -8,6 +8,7 @@
 | [Brain](Brain/) | brain、brain9、desk_pose 三摄 Qt、v1/brain9.gguf 微调适配器 |
 | [Motion](Motion/) | motion 执行器、MotionRuntime 各阶段实验 |
 | [SDK](SDK/) | Marvin–DexHand SDK 0.6.0 源码、手册、测试、原发布 ZIP，vendor 内的两版厂商双臂 SDK |
+| [DualRuntime](DualRuntime/) | Orin 双臂协作的增量源码，包含 [双臂仿真](DualRuntime/dualloop/DUAL.md)、[圆柱交接](DualRuntime/dualloop/HANDOFF.md)、视觉脚本、实验和测试。依赖已配置的 portable 环境。 |
 | [Runtime](Runtime/) | portable 顶层脚本、dualloop、robot_bus、robots、桌面入口、推理动态库等 |
 | [PC](PC/) | 本机 portable、kitchen、MotionRuntime 源码、资产、训练及实验数据。模型原始权重位于 PC/portable/base，9B 微调产物位于 PC/portable/brain9 |
 | [最新仿真结果](PC/portable/dualloop/TestReport.md) | 大小脑协同与技能消融，含 Orin、PC 原始数据及复核脚本 |
